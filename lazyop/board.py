@@ -194,3 +194,52 @@ def build_board(wps, rels, fields, statuses, types, base_url):
         "relations": [normalize_relation(r) for r in rels],
         "fields": {k: v["name"] for k, v in fields.items()},
     }
+
+
+# ---------- совещания (только чтение) ----------
+
+def normalize_meeting(m, project_id, base_url):
+    """Совещание для страницы «Совещания». На нашем сервере API отдаёт только время, место и вложения."""
+    links = m.get("_links", {})
+    dur = m.get("duration")
+    return {
+        "id": m["id"],
+        "title": m.get("title") or "",
+        "start": m.get("startTime"),
+        "end": m.get("endTime"),
+        "hours": float(dur) if isinstance(dur, (int, float)) else None,
+        "location": m.get("location") or "",
+        "updated": m.get("updatedAt"),
+        "author": (links.get("author") or {}).get("title") or "",
+        "url": f"{base_url.rstrip('/')}/projects/{int(project_id)}/meetings/{m['id']}",
+    }
+
+
+IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+
+
+def normalize_attachment(a, base_url):
+    """Вложение: картинки показываем у себя (/attachment/ID), остальное — ссылкой на сервер."""
+    links = a.get("_links", {})
+    ctype = (a.get("contentType") or "").lower()
+    down = (links.get("downloadLocation") or {}).get("href") or f"/api/v3/attachments/{a['id']}/content"
+    return {
+        "id": a["id"],
+        "name": a.get("fileName") or f"файл {a['id']}",
+        "size": a.get("fileSize") or 0,
+        "type": ctype,
+        "image": ctype in IMAGE_TYPES,
+        "created": a.get("createdAt"),
+        "author": (links.get("author") or {}).get("title") or "",
+        "description": ((a.get("description") or {}).get("raw") or "").strip(),
+        "url": down if down.startswith("http") else base_url.rstrip("/") + down,
+    }
+
+
+def split_meetings(items, now_iso):
+    """(предстоящие по возрастанию, прошедшие по убыванию); идущее сейчас — в предстоящих."""
+    up = [m for m in items if (m.get("end") or m.get("start") or "") >= now_iso]
+    past = [m for m in items if m not in up]
+    up.sort(key=lambda m: m.get("start") or "")
+    past.sort(key=lambda m: m.get("start") or "", reverse=True)
+    return up, past

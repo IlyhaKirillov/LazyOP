@@ -21,7 +21,7 @@ LazyOP/
 │  ├─ updates.py          проверка релизов GitHub (раз в час), скачивание и запуск установщика, CHANGELOG
 │  └─ static/             отдаётся по /static/... (board.html, index.html, meetings.html, setup.html — по /, /quick, /meetings, /setup)
 │     ├─ index.html       быстрый ввод (в меню не показан); ходит только в /api/* локального сервера
-│     ├─ meetings.html    заготовка раздела «Совещания»
+│     ├─ meetings.html    просмотр совещаний (предстоящие/прошедшие, вложения)
 │     ├─ board.html       конструктор (схема, панель, сроки, люди, копия)
 │     ├─ datepicker.js    календарь; подключён в index.html и board.html
 │     ├─ setup.html       ввод токена → POST /api/setup; инструкция со скриншотами img/help/
@@ -57,7 +57,10 @@ LazyOP/
 | `POST /api/create` | создание задач и связей |
 | `GET /` и `/board` | конструктор (главная) |
 | `GET /quick` | быстрый ввод (в меню не показан) |
-| `GET /meetings` | заготовка «Совещания» |
+| `GET /meetings` | просмотр совещаний |
+| `GET /api/meetings?project=ID` | совещания проекта (предстоящие и прошедшие) |
+| `GET /api/meeting_attachments?id=ID` | вложения совещания |
+| `GET /attachment/ID` | содержимое вложения-картинки (только png/jpeg/gif/webp) |
 | `GET /api/update/check[?force=1]` | последний релиз на GitHub (кэш 1 ч), есть ли новее |
 | `POST /api/update/download` | скачать установщик в «Загрузки» и запустить |
 | `GET /api/update/status` | ход скачивания |

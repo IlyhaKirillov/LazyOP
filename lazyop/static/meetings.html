@@ -8,14 +8,50 @@
   (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
 <link rel="stylesheet" href="/static/brt.css">
 <style>
-  main { padding: 40px 18px; display: flex; justify-content: center; }
-  .soon { max-width: 560px; text-align: center; }
-  .soon .big { width: 56px; height: 56px; color: var(--brt-orange); fill: none; stroke: currentColor; stroke-width: 1.2;
-               stroke-linecap: round; stroke-linejoin: round; }
-  .soon h1 { font-size: 22px; margin: 12px 0 6px; }
-  .soon ul { text-align: left; display: inline-block; margin: 10px 0 0; padding-left: 18px; }
-  .soon li { margin: 4px 0; }
-  .soon li::marker { color: var(--brt-orange); }
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; }
+  .toolbar { display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line);
+             background: var(--card); flex-wrap: wrap; flex: none; }
+  .toolbar .grow { flex: 1; }
+  .tabs { display: flex; gap: 2px; background: var(--chip); border-radius: 8px; padding: 2px; }
+  .tabs button { border: 0; background: transparent; padding: 4px 14px; border-radius: 6px; }
+  .tabs button.on { background: var(--card); box-shadow: var(--shadow); font-weight: 600; }
+  .tabs .n { color: var(--muted); font-weight: 400; margin-left: 4px; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #list { flex: 1; overflow: auto; padding: 16px 18px 30px; }
+  #side { width: 380px; flex: none; border-left: 1px solid var(--line); background: var(--card); overflow: auto; padding: 16px 18px; }
+  .group { margin: 4px 0 8px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .mrow { display: grid; grid-template-columns: 112px 1fr auto; gap: 4px 14px; align-items: center;
+          background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-bottom: 8px;
+          cursor: pointer; box-shadow: var(--shadow); transition: border-color .15s, transform .15s; }
+  .mrow:hover { border-color: var(--accent); }
+  .mrow.sel { border-color: var(--brt-orange); box-shadow: 0 0 0 1px var(--brt-orange); }
+  .mrow .date { font-weight: 700; font-size: 15px; }
+  .mrow .wd { color: var(--muted); font-size: 12px; }
+  .mrow .t { font-weight: 600; }
+  .mrow .sub { color: var(--muted); font-size: 12.5px; }
+  .mrow .when { text-align: right; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+  .mrow.next { border-left: 4px solid var(--brt-orange); }
+  .mrow.next .when { color: var(--brt-orange); font-weight: 600; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  #side h2 { margin: 0 0 4px; font-size: 17px; }
+  #side .kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; margin: 12px 0; font-size: 13.5px; }
+  #side .kv .k { color: var(--muted); }
+  #side .note { font-size: 12.5px; color: var(--muted); margin: 10px 0; line-height: 1.5; }
+  #side .open { display: inline-block; margin: 4px 0 14px; }
+  .att-h { margin: 16px 0 8px; font-weight: 600; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .gallery a.img { display: block; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: var(--chip);
+                   aspect-ratio: 4/3; cursor: zoom-in; }
+  .gallery img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .files { list-style: none; padding: 0; margin: 8px 0 0; }
+  .files li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; display: flex; gap: 8px; }
+  .files li .muted { margin-left: auto; white-space: nowrap; }
+  #viewer { position: fixed; inset: 0; background: rgba(8,14,24,.85); z-index: 60; display: flex; align-items: center;
+            justify-content: center; cursor: zoom-out; }
+  #viewer[hidden] { display: none; }
+  #viewer img { max-width: 94vw; max-height: 90vh; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  #viewer .cap { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; color: #fff; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -26,23 +62,211 @@
     <span class="name">LazyOP</span>
   </span>
   <nav class="nav"><a href="/"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1.75" width="12" height="12.5" rx="2"/><path d="M5 5.5h6M5 8h6M5 10.5h4"/></svg>Конструктор работ</a><a href="/meetings" class="on"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5a1.5 1.5 0 0 1 1.5-1.5h6A1.5 1.5 0 0 1 11 3.5v3.5A1.5 1.5 0 0 1 9.5 8.5H6L3.5 10.5V8.5h0A1.5 1.5 0 0 1 2 7z"/><path d="M13 6.5h.5A1.5 1.5 0 0 1 15 8v3.5a1.5 1.5 0 0 1-1.5 1.5h0v2L11 13H8.5A1.5 1.5 0 0 1 7 11.5V11"/></svg>Совещания</a></nav>
+  <span id="projParent" class="proj-parent"></span>
+  <select id="project" title="Проект" class="placeholder">
+    <option value="" disabled selected>Выберите проект</option>
+  </select>
   <span class="grow"></span>
+  <span id="who" class="who"></span>
   <a href="/setup" class="small" title="Сменить сервер или API-токен">Токен</a>
   <button class="theme-toggle" type="button"></button>
 </header>
+
+<div class="toolbar">
+  <button id="reload" title="Перечитать совещания с сервера">Обновить</button>
+  <span class="tabs">
+    <button data-tab="upcoming" class="on">Предстоящие<span class="n" id="nUp"></span></button>
+    <button data-tab="past">Прошедшие<span class="n" id="nPast"></span></button>
+  </span>
+  <span class="grow"></span>
+  <span class="muted" style="font-size:12.5px">Только просмотр. Повестка, участники и статус — в OpenProject.</span>
+</div>
+
 <main>
-  <div class="soon card">
-    <svg class="ni big" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5a1.5 1.5 0 0 1 1.5-1.5h6A1.5 1.5 0 0 1 11 3.5v3.5A1.5 1.5 0 0 1 9.5 8.5H6L3.5 10.5V8.5h0A1.5 1.5 0 0 1 2 7z"/><path d="M13 6.5h.5A1.5 1.5 0 0 1 15 8v3.5a1.5 1.5 0 0 1-1.5 1.5h0v2L11 13H8.5A1.5 1.5 0 0 1 7 11.5V11"/></svg>
-    <h1>Совещания</h1>
-    <div class="muted">Раздел в разработке. Здесь будет:</div>
-    <ul>
-      <li>повестка совещания из задач проекта;</li>
-      <li>протокол: что обсудили и что решили;</li>
-      <li>поручения из протокола — сразу задачами в OpenProject.</li>
-    </ul>
-  </div>
+  <div id="list"><div class="empty">Загрузка…</div></div>
+  <aside id="side"><div class="note">Нажмите на совещание, чтобы увидеть подробности и вложения.</div></aside>
 </main>
+
+<div id="viewer" hidden><img alt=""><div class="cap"></div></div>
+
 <script src="/static/theme.js"></script>
 <script src="/static/update.js"></script>
+<script>
+"use strict";
+// Просмотр совещаний проекта. API нашего OpenProject отдаёт только время, место и вложения (см. CLAUDE.md),
+// поэтому повестку открываем в самом OpenProject.
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+async function api(url) {
+  const r = await fetch(url, { headers: { "X-LazyOP": "1" } });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 409 && d.setup) { location.href = "/setup"; throw new Error("нужна настройка"); }
+  if (!r.ok) throw new Error(d.error || r.status);
+  return d;
+}
+const S = { projects: [], data: { upcoming: [], past: [] }, tab: "upcoming", sel: null };
+const projectSel = $("#project");
+
+// ---------- даты ----------
+const WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+const pad = n => String(n).padStart(2, "0");
+const dayStr = d => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}${d.getFullYear() !== new Date().getFullYear() ? "." + String(d.getFullYear()).slice(2) : ""}`;
+const timeStr = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function hoursStr(h) {
+  if (h == null) return "";
+  const m = Math.round(h * 60);
+  return m % 60 ? (m >= 60 ? `${Math.floor(m / 60)} ч ${m % 60} мин` : `${m} мин`) : `${m / 60} ч`;
+}
+// «сегодня», «завтра», «через 6 дней», «неделю назад»
+function relDays(d) {
+  const a = new Date(); a.setHours(0, 0, 0, 0);
+  const b = new Date(d); b.setHours(0, 0, 0, 0);
+  const n = Math.round((b - a) / 864e5);
+  const word = k => { const x = Math.abs(k) % 100, y = x % 10;
+    return x > 10 && x < 20 ? "дней" : y === 1 ? "день" : y >= 2 && y <= 4 ? "дня" : "дней"; };
+  if (n === 0) return "сегодня";
+  if (n === 1) return "завтра";
+  if (n === -1) return "вчера";
+  return n > 0 ? `через ${n} ${word(n)}` : `${-n} ${word(n)} назад`;
+}
+const sizeStr = b => b >= 1048576 ? (b / 1048576).toFixed(1).replace(".", ",") + " МБ" : Math.max(1, Math.round(b / 1024)) + " КБ";
+
+// ---------- проекты ----------
+async function init() {
+  try {
+    const [info, projects] = await Promise.all([api("/api/info"), api("/api/projects")]);
+    $("#who").textContent = info.me.name + " · " + info.base_url.replace(/^https?:\/\//, "");
+    S.projects = projects;
+    fillProjects(projects);
+    if (projectSel.value) await load();
+    else $("#list").innerHTML = '<div class="empty">Выберите проект вверху.</div>';
+  } catch (e) { $("#list").innerHTML = `<div class="empty err">Ошибка: ${esc(e.message)}</div>`; }
+}
+function fillProjects(projects) {
+  const groups = {};
+  for (const p of projects) (groups[p.parent || "Верхний уровень"] ||= []).push(p);
+  projectSel.innerHTML = '<option value="" disabled selected>Выберите проект</option>';
+  for (const g of Object.keys(groups).sort()) {
+    const og = document.createElement("optgroup");
+    og.label = g;
+    for (const p of groups[g].sort((a, b) => a.name.localeCompare(b.name))) {
+      const o = document.createElement("option");
+      o.value = p.id; o.textContent = p.name;
+      og.appendChild(o);
+    }
+    projectSel.appendChild(og);
+  }
+  const saved = localStorage.getItem("lazyop.project");   // тот же проект, что в конструкторе
+  if (saved && projects.some(p => String(p.id) === saved)) projectSel.value = saved;
+  updateProjectLabel();
+}
+function updateProjectLabel() {
+  projectSel.classList.toggle("placeholder", !projectSel.value);
+  const p = S.projects.find(x => String(x.id) === projectSel.value);
+  $("#projParent").textContent = p && p.parent ? p.parent + " ›" : "";
+}
+projectSel.addEventListener("change", () => {
+  localStorage.setItem("lazyop.project", projectSel.value);
+  updateProjectLabel();
+  S.sel = null;
+  load();
+});
+
+// ---------- список ----------
+async function load() {
+  $("#reload").disabled = true;
+  $("#list").innerHTML = '<div class="empty">Загрузка…</div>';
+  try {
+    S.data = await api("/api/meetings?project=" + projectSel.value);
+    // Нет предстоящих — сразу показываем прошедшие
+    if (!S.data.upcoming.length && S.data.past.length && S.tab === "upcoming") setTab("past", true);
+    render();
+    if (!S.sel) {
+      const first = (S.tab === "upcoming" ? S.data.upcoming : S.data.past)[0];
+      if (first) select(first.id);
+      else $("#side").innerHTML = '<div class="note">Нажмите на совещание, чтобы увидеть подробности и вложения.</div>';
+    }
+  } catch (e) {
+    $("#list").innerHTML = `<div class="empty err">Не удалось загрузить совещания: ${esc(e.message)}</div>`;
+  } finally { $("#reload").disabled = false; }
+}
+function setTab(tab, quiet) {
+  S.tab = tab;
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  if (!quiet) render();
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+$("#reload").addEventListener("click", load);
+
+function render() {
+  const { upcoming, past } = S.data;
+  $("#nUp").textContent = upcoming.length;
+  $("#nPast").textContent = past.length;
+  const items = S.tab === "upcoming" ? upcoming : past;
+  if (!items.length) {
+    $("#list").innerHTML = `<div class="empty">${S.tab === "upcoming" ? "Предстоящих совещаний нет." : "Прошедших совещаний нет."}</div>`;
+    return;
+  }
+  let html = "", lastMonth = "";
+  items.forEach((m, i) => {
+    const d = new Date(m.start);
+    const month = d.toLocaleDateString("ru-RU", { month: "long", year: "numeric" });
+    if (month !== lastMonth) { html += `<div class="group">${esc(month)}</div>`; lastMonth = month; }
+    const next = S.tab === "upcoming" && i === 0;
+    html += `<div class="mrow${next ? " next" : ""}${m.id === S.sel ? " sel" : ""}" data-id="${m.id}">` +
+      `<div><div class="date">${dayStr(d)}</div><div class="wd">${WD[d.getDay()]}, ${timeStr(d)}</div></div>` +
+      `<div><div class="t">${esc(m.title)}</div><div class="sub">${esc([hoursStr(m.hours), m.location].filter(Boolean).join(" · "))}</div></div>` +
+      `<div class="when">${next ? "ближайшее · " : ""}${relDays(d)}</div></div>`;
+  });
+  $("#list").innerHTML = html;
+}
+$("#list").addEventListener("click", e => {
+  const row = e.target.closest(".mrow");
+  if (row) select(+row.dataset.id);
+});
+
+// ---------- подробности и вложения ----------
+async function select(id) {
+  S.sel = id;
+  document.querySelectorAll(".mrow").forEach(r => r.classList.toggle("sel", +r.dataset.id === id));
+  const m = [...S.data.upcoming, ...S.data.past].find(x => x.id === id);
+  if (!m) return;
+  const d = new Date(m.start), end = m.end ? new Date(m.end) : null;
+  $("#side").innerHTML =
+    `<h2>${esc(m.title)}</h2><div class="muted">#${m.id}</div>` +
+    `<div class="kv"><span class="k">Дата</span><span>${dayStr(d)}, ${WD[d.getDay()]} (${relDays(d)})</span>` +
+    `<span class="k">Время</span><span>${timeStr(d)}${end ? "–" + timeStr(end) : ""}${m.hours != null ? " · " + hoursStr(m.hours) : ""}</span>` +
+    `<span class="k">Место</span><span>${esc(m.location) || '<span class="muted">не указано</span>'}</span></div>` +
+    `<a class="open" href="${esc(m.url)}" target="_blank" rel="noopener">Открыть в OpenProject ↗</a>` +
+    `<div class="note">Повестку с разделами, участников и статус API вашего OpenProject не отдаёт — они в OpenProject по ссылке выше.</div>` +
+    `<div class="att-h">Вложения</div><div id="att" class="muted">Загрузка…</div>`;
+  try {
+    const { items } = await api("/api/meeting_attachments?id=" + id);
+    if (S.sel !== id) return;   // пока грузилось, выбрали другое
+    const imgs = items.filter(a => a.image), files = items.filter(a => !a.image);
+    $("#att").classList.remove("muted");
+    $("#att").innerHTML = !items.length ? '<span class="muted">Нет вложений.</span>' :
+      (imgs.length ? `<div class="gallery">${imgs.map(a => `<a class="img" href="/attachment/${a.id}" data-cap="${esc(a.name)}" title="${esc(a.name)}">` +
+        `<img src="/attachment/${a.id}" alt="${esc(a.name)}" loading="lazy"></a>`).join("")}</div>` : "") +
+      (files.length ? `<ul class="files">${files.map(a => `<li><a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>` +
+        `<span class="muted">${sizeStr(a.size)}</span></li>`).join("")}</ul>` : "");
+  } catch (e) {
+    if (S.sel === id) $("#att").innerHTML = `<span class="err">Не удалось загрузить: ${esc(e.message)}</span>`;
+  }
+}
+// Картинка во весь экран
+$("#side").addEventListener("click", e => {
+  const a = e.target.closest("a.img");
+  if (!a) return;
+  e.preventDefault();
+  $("#viewer img").src = a.getAttribute("href");
+  $("#viewer .cap").textContent = a.dataset.cap;
+  $("#viewer").hidden = false;
+});
+$("#viewer").addEventListener("click", () => { $("#viewer").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape") $("#viewer").hidden = true; });
+
+init();
+</script>
 </body>
 </html>

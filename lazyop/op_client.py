@@ -167,10 +167,36 @@ class OpenProjectClient:
         """Картинка аватарки: (content_type, bytes) или None, если её точно нет (404).
 
         /api/v3/users/{id}/avatar отвечает переадресацией: на Gravatar или, если картинку загрузили
-        в сам OpenProject, на вложение на нашем же сервере. Переадресации проходим сами, по одной,
-        и заголовок Authorization отправляем только своему серверу — чтобы токен не ушёл на чужой сайт
-        (стандартный urllib при переадресации переносит его куда угодно).
+        в сам OpenProject, на вложение на нашем же сервере.
         Временная ошибка (нет связи, 5xx) — OpenProjectError: такой ответ не запоминаем.
+        """
+        got = self._fetch(f"/api/v3/users/{int(user_id)}/avatar", 2_000_000)
+        if not got:
+            return None
+        ctype, data = got
+        if ctype.startswith("image/"):
+            return ctype, data
+        # Хранилище вложений BRT (Yandex Cloud) отдаёт JPEG как application/octet-stream:
+        # тип узнаём по первым байтам файла
+        sniffed = _image_type(data)
+        return (sniffed, data) if sniffed else None
+
+    def attachment_content(self, att_id: int, limit: int = 25_000_000):
+        """Файл вложения: (content_type, bytes) или None (нет доступа / не найден)."""
+        got = self._fetch(f"/api/v3/attachments/{int(att_id)}/content", limit)
+        if not got:
+            return None
+        ctype, data = got
+        if not ctype or ctype.startswith("application/octet-stream"):
+            ctype = _image_type(data) or "application/octet-stream"
+        return ctype, data
+
+    def _fetch(self, path: str, limit: int):
+        """GET файла с переадресациями: (content_type, bytes) или None при 401/403/404/410.
+
+        Переадресации проходим сами, по одной, и заголовок Authorization отправляем только своему
+        серверу — чтобы токен не ушёл на чужой сайт (стандартный urllib при переадресации переносит
+        его куда угодно). Чужие адреса — только https.
         """
         class _NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self, *args, **kwargs):
@@ -178,7 +204,7 @@ class OpenProjectClient:
 
         opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=self._ssl))
         own = urllib.parse.urlsplit(self.base_url)
-        url = f"{self.base_url}/api/v3/users/{int(user_id)}/avatar"
+        url = self.base_url + path
         for _ in range(4):   # не больше трёх переадресаций
             dst = urllib.parse.urlsplit(url)
             if dst.scheme != "https" and (dst.scheme, dst.netloc) != (own.scheme, own.netloc):
@@ -188,24 +214,26 @@ class OpenProjectClient:
                 req.add_header("Authorization", self._auth)
             try:
                 with opener.open(req, timeout=self.timeout) as resp:
-                    ctype = resp.headers.get("Content-Type", "")
-                    data = resp.read(2_000_000)
-                    if ctype.startswith("image/"):
-                        return ctype, data
-                    # Хранилище вложений BRT (Yandex Cloud) отдаёт JPEG как application/octet-stream:
-                    # тип узнаём по первым байтам файла
-                    sniffed = _image_type(data)
-                    return (sniffed, data) if sniffed else None
+                    return resp.headers.get("Content-Type", ""), resp.read(limit)
             except urllib.error.HTTPError as e:
                 if 300 <= e.code < 400 and e.headers.get("Location"):
                     url = urllib.parse.urljoin(url, e.headers["Location"])
                     continue
                 if e.code in (401, 403, 404, 410):
                     return None   # у Gravatar default=404: картинки нет
-                raise OpenProjectError(e.code, "аватарка недоступна") from None
+                raise OpenProjectError(e.code, "файл недоступен") from None
             except urllib.error.URLError as e:
                 raise OpenProjectError(0, f"нет связи: {e.reason}") from None
         return None
+
+    # ---------- совещания (на нашем сервере API отдаёт только чтение: время, место, вложения) ----------
+
+    def meetings(self, project_id: int):
+        flt = [{"project_id": {"operator": "=", "values": [str(int(project_id))]}}]
+        return self._get_all("/api/v3/meetings", {"filters": json.dumps(flt)})
+
+    def meeting_attachments(self, meeting_id: int):
+        return self._get_all(f"/api/v3/meetings/{int(meeting_id)}/attachments")
 
     def get_work_package(self, wp_id: int):
         return self._request("GET", f"/api/v3/work_packages/{wp_id}")

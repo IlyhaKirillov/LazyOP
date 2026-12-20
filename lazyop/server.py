@@ -13,7 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .board import build_board, copy_body, new_body, normalize_relation, normalize_wp, people_links
+from .board import (IMAGE_TYPES, build_board, copy_body, new_body, normalize_attachment, normalize_meeting,
+                    normalize_relation, normalize_wp, people_links, split_meetings)
 from .op_client import OpenProjectClient, OpenProjectError
 from .parser import parse
 from . import APP_VERSION
@@ -94,6 +95,19 @@ class App:
             except OpenProjectError:
                 return None   # временная ошибка: не запоминаем, при следующем показе попробуем снова
         return self._avatars[user_id]
+
+    def meetings(self, project_id: int):
+        """Совещания проекта: предстоящие и прошедшие (время в UTC, как отдаёт OpenProject)."""
+        import datetime
+        base = self.client.base_url
+        items = [normalize_meeting(m, project_id, base) for m in self.client.meetings(project_id)]
+        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+        up, past = split_meetings(items, now)
+        return {"upcoming": up, "past": past}
+
+    def meeting_attachments(self, meeting_id: int):
+        base = self.client.base_url
+        return {"items": [normalize_attachment(a, base) for a in self.client.meeting_attachments(meeting_id)]}
 
     def meta(self, project_id: int, refresh=False):
         with self._lock:
@@ -413,6 +427,28 @@ class Handler(BaseHTTPRequestHandler):
             if not img:
                 return self._send(404, {"error": "no avatar"})
             return self._send(200, img[1], img[0])
+        if url.path.startswith("/attachment/"):
+            # Картинка вложения для <img> (без X-LazyOP, только чтение). Отдаём только растровые картинки:
+            # SVG/HTML из чужого файла на нашей странице могли бы выполнить скрипт.
+            aid = url.path[len("/attachment/"):]
+            try:
+                got = app.client.attachment_content(int(aid)) if aid.isdigit() else None
+            except OpenProjectError:
+                got = None
+            if not got or got[0] not in IMAGE_TYPES:
+                return self._send(404, {"error": "no image"})
+            self.send_response(200)
+            self.send_header("Content-Type", got[0])
+            self.send_header("Content-Length", str(len(got[1])))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "private, max-age=3600")
+            self.end_headers()
+            self.wfile.write(got[1])
+            return
+        if url.path == "/api/meetings":
+            return self._guard(lambda: app.meetings(int(q["project"])))
+        if url.path == "/api/meeting_attachments":
+            return self._guard(lambda: app.meeting_attachments(int(q["id"])))
         if url.path in ("/", "/board"):
             return self._send(200, (STATIC / "board.html").read_bytes(), "text/html; charset=utf-8")
         if url.path == "/api/board":
