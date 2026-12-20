@@ -18,6 +18,7 @@ LazyOP/
 │  ├─ parser.py           текст → ParsedTask (без сети)
 │  ├─ board.py            ответы API → задачи/связи для конструктора; тело копии (без сети)
 │  ├─ op_client.py        запросы к https://project.baumanracing.ru/api/v3
+│  ├─ updates.py          проверка релизов GitHub (раз в час), скачивание и запуск установщика, CHANGELOG
 │  └─ static/             отдаётся по /static/... (board.html, index.html, meetings.html, setup.html — по /, /quick, /meetings, /setup)
 │     ├─ index.html       быстрый ввод (в меню не показан); ходит только в /api/* локального сервера
 │     ├─ meetings.html    заготовка раздела «Совещания»
@@ -26,9 +27,11 @@ LazyOP/
 │     ├─ setup.html       ввод токена → POST /api/setup; инструкция со скриншотами img/help/
 │     ├─ brt.css          общий стиль BRT и темы (data-theme на <html>)
 │     ├─ theme.js         переключатель темы
+│     ├─ update.js        полоса «Вышла новая версия» и окно «Что нового» (board, index, meetings)
 │     └─ img/             brt-logo.png, app.ico/app.png, help/*.png
 ├─ style/                 исходники стиля (potx, фото) → tools/make_assets.py → static/img/, icons/
-├─ tests/                 test_parser.py, test_board.py (запускаются и в build.ps1)
+├─ CHANGELOG.md           что нового по версиям; кладётся в exe, оттуда окно «Что нового» и текст релиза
+├─ tests/                 test_parser.py, test_board.py, test_updates.py и др. (запускаются и в build.ps1)
 └─ dist/LazyOP.exe        результат сборки
 ```
 
@@ -55,6 +58,10 @@ LazyOP/
 | `GET /` и `/board` | конструктор (главная) |
 | `GET /quick` | быстрый ввод (в меню не показан) |
 | `GET /meetings` | заготовка «Совещания» |
+| `GET /api/update/check[?force=1]` | последний релиз на GitHub (кэш 1 ч), есть ли новее |
+| `POST /api/update/download` | скачать установщик в «Загрузки» и запустить |
+| `GET /api/update/status` | ход скачивания |
+| `GET /api/changelog?since=X` | разделы CHANGELOG.md новее X |
 | `POST /api/create_one` | одна задача из черновика (board.new_body), ручной режим сроков |
 | `POST /api/set_parent` | перенос в другую фазу / на верхний уровень (PATCH parent, номер тот же) |
 | `POST /api/delete` | удаление навсегда; задачу с детьми сервер не удаляет |

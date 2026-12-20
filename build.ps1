@@ -23,7 +23,7 @@ if (Test-Path lazyop\static\img\app.ico) { $iconArgs = @("--icon", "lazyop\stati
 
 & $py -m PyInstaller --noconfirm --clean --onefile --windowed `
     --name LazyOP @iconArgs `
-    --add-data "lazyop\static;lazyop\static" `
+    --add-data "lazyop\static;lazyop\static" --add-data "CHANGELOG.md;." `
     --distpath dist --workpath build `
     run_desktop.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller завершился с ошибкой" }

@@ -16,6 +16,10 @@ from urllib.parse import parse_qs, urlparse
 from .board import build_board, copy_body, new_body, normalize_relation, normalize_wp, people_links
 from .op_client import OpenProjectClient, OpenProjectError
 from .parser import parse
+from . import APP_VERSION
+from .updates import Updater, changes_since
+
+UPDATER = Updater()   # проверка новых версий на GitHub (раз в час), не зависит от токена OpenProject
 
 FROZEN = getattr(sys, "frozen", False)  # True внутри exe, собранного PyInstaller
 
@@ -385,6 +389,12 @@ class Handler(BaseHTTPRequestHandler):
         # Без настроек любая страница ведёт на настройку токена.
         if url.path == "/setup" or (app is None and not url.path.startswith("/api/")):
             return self._send(200, (STATIC / "setup.html").read_bytes(), "text/html; charset=utf-8")
+        if url.path == "/api/update/check":
+            return self._guard(lambda: UPDATER.check(force=q.get("force") == "1"))
+        if url.path == "/api/update/status":
+            return self._send(200, UPDATER.dl)
+        if url.path == "/api/changelog":
+            return self._guard(lambda: {"current": APP_VERSION, "items": changes_since(q.get("since", ""))})
         if url.path == "/api/setup_info":
             cfg = load_config() or {}
             return self._send(200, {"base_url": cfg.get("base_url", DEFAULT_BASE_URL),
@@ -433,6 +443,8 @@ class Handler(BaseHTTPRequestHandler):
                 Handler.app = App(cfg)
                 return {"ok": True, "name": name}
             return self._guard(setup)
+        if self.path == "/api/update/download":   # скачать установщик в «Загрузки» и запустить
+            return self._guard(UPDATER.start_download)
         if app is None:
             return self._send(409, {"error": "нужна настройка", "setup": True})
         if self.path == "/api/preview":
