@@ -68,6 +68,10 @@
   #edges .lbl-other.t-includes { fill: #e58fc0; }
   #edges .lbl-other.t-requires { fill: #d9b23a; }
   #edges .badge { pointer-events: none; }
+  #edges circle.eh { pointer-events: all; fill: var(--card); stroke: var(--accent); stroke-width: 2; cursor: grab; }
+  #edges circle.eh.mid { stroke-dasharray: 3 2; }
+  #edges circle.eh:hover { fill: var(--accent); }
+  #canvas.edging, #canvas.edging * { cursor: grabbing !important; }
   #edges .lbl-other, #edges .lbl-relates { fill: var(--muted); }
   /* подложка цвета фона, чтобы подпись читалась поверх линий и плиток */
   /* Окно «Что значит стрелка?»: вариант слева текстом, справа картинкой */
@@ -513,6 +517,7 @@ async function load(keepNotice) {
     S.order = JSON.parse(localStorage.getItem("lazyop.order." + projectSel.value) || "{}");
     S.place = JSON.parse(localStorage.getItem("lazyop.place." + projectSel.value) || "{}");
     S.size = JSON.parse(localStorage.getItem("lazyop.size." + projectSel.value) || "{}");
+    S.edges = JSON.parse(localStorage.getItem("lazyop.edges." + projectSel.value) || "{}");
     S.notice = null;
     if (keepNotice && prev.size) {
       // Что OpenProject сдвинул сам (родители, наследники)
@@ -567,8 +572,8 @@ function buildTree() {
 function sortKids(parent, ids) {
   // Фаза с ручной раскладкой: сверху вниз, слева направо — как на схеме (так же и в списке слева)
   if (ids.some(i => placeOf(i, parent))) {
-    const key = i => placeOf(i, parent) || { y: Infinity, c: 0 };
-    return ids.sort((a, b) => key(a).y - key(b).y || key(a).c - key(b).c || a - b);
+    const key = i => placeOf(i, parent) || { y: Infinity, x: 0 };
+    return ids.sort((a, b) => key(a).y - key(b).y || key(a).x - key(b).x || a - b);
   }
   const saved = S.order[parent] || [];
   const pos = new Map(saved.map((id, i) => [id, i]));
@@ -619,15 +624,17 @@ function measureHeights() {
   m.innerHTML = "";
 }
 
-// Колонки: плитка занимает одну, фаза — сколько нужно по ширине. По высоте — без сетки.
-const COL = CW + GAPX, VGAP = 40;
+// Колонки нужны только автоматической раскладке. Ручное место — свободное, с шагом GRID.
+const COL = CW + GAPX, VGAP = 40, GRID = 12;
+const snap = v => Math.max(0, Math.round(v / GRID) * GRID);
 const spanOf = w => Math.max(1, Math.ceil((w + GAPX) / COL));
 // Ручное место плитки в этом контейнере (фаза или верхний уровень = 0), только в LazyOP на этом компьютере
 function placeOf(i, pk) {
   const p = S.place[i];
   if (!p) return null;
-  if (p.pk !== undefined) return p.pk === pk ? p : null;
-  return { c: Math.max(0, Math.round((p.x || 0) / COL)), y: Math.max(0, p.y || 0) };   // старый формат (пиксели)
+  if (p.pk !== undefined && p.pk !== pk) return null;
+  // Форматы 1.7–1.9: {pk, c, y} (колонка); до 1.7: {x, y} без pk
+  return { x: p.x !== undefined ? Math.max(0, p.x) : Math.max(0, (p.c || 0) * COL), y: Math.max(0, p.y || 0) };
 }
 // Автоматическая раскладка: наверху цель (то, что ни перед чем не стоит), ниже — то, что делается раньше
 function autoArrange(ids, limit, sizes) {
@@ -659,8 +666,8 @@ function autoArrange(ids, limit, sizes) {
   return pos;
 }
 // Раскладка содержимого контейнера pk. Пока ничего не двигали — автоматическая. Как только двинули —
-// у каждой плитки своё место (колонка и высота), а дальше работает «вода»: плитки встают в колонки,
-// поднимаются вверх, пока не упрутся в соседа, и расталкивают друг друга. Наложений и дыр не бывает.
+// у каждой плитки своё свободное место (x, y). Плитки стоят где поставили; если одна наезжает на другую,
+// нижняя плавно уезжает вниз (расталкивание). Вверх ничего не притягивается: пустое место остаётся.
 // S.preview — плитка, которую сейчас тащат: где она окажется, если отпустить.
 function arrange(allIds, maxW, pk) {
   const pv = S.preview;
@@ -677,40 +684,50 @@ function arrange(allIds, maxW, pk) {
   } else {
     // Начальные места: ручные; если ручных нет — как стояло автоматически (тащат первую плитку)
     const auto = anyPlaced ? null
-      : new Map(autoArrange(allIds, limit, new Map(allIds.map(i => [i, sizeOf(i)]))).map(p => [p.id, p]));
-    let tail = 0;
+      : new Map(autoArrange(allIds, limit, new Map(allIds.map(i => [i, sizeOf(i)]))).map(p => [p.id, { x: p.c * COL, y: p.y }]));
+    // Плитки без места (новые) — внизу, по очереди
+    let tail = Math.max(0, ...others.map(i => { const p = placeOf(i, pk) || auto?.get(i); return p ? p.y + sizes.get(i).h + VGAP : 0; }));
     items = others.map(i => {
-      const sz = sizes.get(i), sp = spanOf(sz.w), p = placeOf(i, pk) || auto?.get(i);
-      return { id: i, c: p ? p.c : 0, y: p ? p.y : 1e6 + tail++, sp, sz };
+      const sz = sizes.get(i), p = placeOf(i, pk) || auto?.get(i);
+      if (p) return { id: i, x: p.x, y: p.y, sz };
+      const t = { id: i, x: 0, y: tail, sz };
+      tail += sz.h + VGAP;
+      return t;
     });
-    items.sort((a, b) => a.y - b.y || a.c - b.c);
+    items.sort((a, b) => a.y - b.y || a.x - b.x);
     if (mine) {
-      // Тащим: встаёт перед первым соседом своих колонок, у которого курсор выше середины
-      const sz = sizes.get(pv.id), sp = spanOf(sz.w);
-      // Не дальше одной колонки правее соседей: фаза расширится на колонку, но не «убегает» за курсором
-      const maxC = Math.max(1, ...items.map(t => t.c + t.sp)) + 1;
-      const me = { id: pv.id, c: Math.max(0, Math.min(pv.c, maxC - sp)), y: pv.y, sp, sz };
-      const over = t => t.c < me.c + me.sp && me.c < t.c + t.sp;
-      let k = items.findIndex(t => over(t) && pv.y < t.y + t.sz.h / 2);
+      // Тащим: стоит ровно там, где курсор. Если наехала на соседа — сосед уступает и уезжает вниз,
+      // а если курсор ниже середины соседа — вниз уезжает сама плитка
+      const sz = sizes.get(pv.id);
+      const me = { id: pv.id, x: pv.x, y: pv.y, sz };
+      const over = t => t.x < me.x + me.sz.w + GAPX && me.x < t.x + t.sz.w + GAPX;
+      let k = items.findIndex(t => over(t) && pv.y < t.y + t.sz.h / 2 && pv.y + sz.h + VGAP > t.y);
+      if (k < 0) k = items.findIndex(t => t.y > pv.y);
       if (k < 0) k = items.length;
       items.splice(k, 0, me);
     }
   }
-  // «Вода»: каждая плитка поднимается, пока не упрётся в плитки своих колонок, стоящие выше.
-  // Тащимую не пересортировываем — она уже вставлена в нужное место списка.
-  if (!mine) items.sort((a, b) => a.y - b.y || a.c - b.c);
+  // Расталкивание: по очереди сверху вниз; кто наезжает на уже поставленных — сдвигается ниже них
   const placed = [];
   for (const t of items) {
-    let y = 0;
-    for (const p of placed) if (p.c < t.c + t.sp && t.c < p.c + p.sp) y = Math.max(y, p.y + p.sz.h + VGAP);
+    if (t.c !== undefined) { t.x = t.c * COL; delete t.c; }   // из автоматической раскладки
+    let y = t.y, moved = true;
+    while (moved) {
+      moved = false;
+      for (const p of placed) {
+        if (p.x < t.x + t.sz.w + GAPX && t.x < p.x + p.sz.w + GAPX && p.y < y + t.sz.h + VGAP && y < p.y + p.sz.h + VGAP) {
+          y = p.y + p.sz.h + VGAP; moved = true;
+        }
+      }
+    }
     t.y = y;
     placed.push(t);
   }
   const pos = [];
   let W = 0, H = 0;
   for (const t of items) {
-    pos.push({ id: t.id, x: t.c * COL, y: t.y, ...t.sz });
-    W = Math.max(W, t.c * COL + t.sz.w);
+    pos.push({ id: t.id, x: t.x, y: t.y, ...t.sz });
+    W = Math.max(W, t.x + t.sz.w);
     H = Math.max(H, t.y + t.sz.h);
   }
   return { w: W, h: H, pos };
@@ -932,12 +949,56 @@ const REL_TEXT = {
 };
 const END_LABELS = { order: ["сначала", "потом"], block: ["закрыть первой", "закрыть после"] };
 
-// Стороны стыка: сверху/снизу или вбок — смотря как стоят плитки.
+// Стороны стыка: туда, куда цель сдвинута сильнее. Цель далеко справа и чуть ниже — выход справа, а не снизу.
 function sides(a, b) {
-  if (b.y + b.h <= a.y) return ["top", "bottom", "v"];      // цель выше
-  if (b.y >= a.y + a.h) return ["bottom", "top", "v"];      // цель ниже
+  const gx = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));   // зазор по горизонтали (<0 — перекрываются)
+  const gy = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h));
+  if (gx > 0 && gx >= gy) return b.x > a.x ? ["right", "left", "h"] : ["left", "right", "h"];
+  if (gy > 0) return b.y > a.y ? ["bottom", "top", "v"] : ["top", "bottom", "v"];
+  // Плитки перекрываются (фаза и задача внутри неё) — как раньше
+  if (b.y + b.h <= a.y) return ["top", "bottom", "v"];
+  if (b.y >= a.y + a.h) return ["bottom", "top", "v"];
   if (b.x >= a.x + a.w) return ["right", "left", "h"];
   return ["left", "right", "h"];
+}
+// Ручная форма стрелки — только в LazyOP на этом компьютере (lazyop.edges.<проект>).
+// Ключ — пара задач, а не номер связи: при смене типа или Ctrl+Z номер связи меняется.
+// s / e — {side, f}: сторона плитки и доля её длины; m — [dx, dy] — сдвиг середины от прямой между концами.
+const edgeKey = r => r.src + "-" + r.dst;
+function saveEdges() { localStorage.setItem("lazyop.edges." + projectSel.value, JSON.stringify(S.edges || {})); }
+const NORMAL = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
+function sidePoint(B, side, f) {
+  if (side === "top") return [B.x + B.w * f, B.y];
+  if (side === "bottom") return [B.x + B.w * f, B.y + B.h];
+  return [side === "right" ? B.x + B.w : B.x, B.y + B.h * f];
+}
+// Ближайшая к точке сторона плитки и место на ней (доля 0.05…0.95)
+function nearestSide(B, x, y) {
+  const cl = v => Math.min(0.95, Math.max(0.05, v));
+  const fx = cl((x - B.x) / B.w), fy = cl((y - B.y) / B.h);
+  const c = [["top", fx], ["bottom", fx], ["left", fy], ["right", fy]].map(([side, f]) => {
+    const [px, py] = sidePoint(B, side, f);
+    return { side, f, d: Math.hypot(px - x, py - y) };
+  });
+  c.sort((p, q) => p.d - q.d);
+  return { side: c[0].side, f: Math.round(c[0].f * 1000) / 1000 };
+}
+// Кривая: выходит перпендикулярно своей стороне и входит перпендикулярно стороне цели.
+// Длина «рычагов» — 40% расстояния, поэтому перед треугольником линия успевает выпрямиться.
+function edgeD(s, e, ns, ne, m) {
+  const k = (a, b) => Math.min(240, Math.max(36, Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.4));
+  const f = v => Math.round(v * 10) / 10;
+  if (!m) {
+    const K = k(s, e);
+    return `M${f(s[0])},${f(s[1])} C${f(s[0] + ns[0] * K)},${f(s[1] + ns[1] * K)} ${f(e[0] + ne[0] * K)},${f(e[1] + ne[1] * K)} ${f(e[0])},${f(e[1])}`;
+  }
+  // С изгибом: через точку M, касательная в ней — от начала к концу
+  const M = [(s[0] + e[0]) / 2 + m[0], (s[1] + e[1]) / 2 + m[1]];
+  const L = Math.hypot(e[0] - s[0], e[1] - s[1]) || 1;
+  const T = [(e[0] - s[0]) / L, (e[1] - s[1]) / L];
+  const K1 = k(s, M), K2 = k(M, e);
+  return `M${f(s[0])},${f(s[1])} C${f(s[0] + ns[0] * K1)},${f(s[1] + ns[1] * K1)} ${f(M[0] - T[0] * K1)},${f(M[1] - T[1] * K1)} ${f(M[0])},${f(M[1])}` +
+         ` C${f(M[0] + T[0] * K2)},${f(M[1] + T[1] * K2)} ${f(e[0] + ne[0] * K2)},${f(e[1] + ne[1] * K2)} ${f(e[0])},${f(e[1])}`;
 }
 // Если из одной стороны плитки выходит несколько стрелок, разносим их по ширине (высоте),
 // чтобы концы и подписи не накладывались. Порядок — по положению другого конца.
@@ -947,8 +1008,12 @@ function computePorts(rels) {
     const a = S.boxes.get(r.src), b = S.boxes.get(r.dst);
     if (!a || !b) return;
     const [sa, sb, dir] = sides(a, b);
-    ends[i] = { dir, a, b, sa, sb };
+    const man = (S.edges || {})[edgeKey(r)] || {};
+    ends[i] = { dir, a, b, sa: man.s?.side || sa, sb: man.e?.side || sb, m: man.m || null };
+    if (man.s) ends[i].s = sidePoint(a, man.s.side, man.s.f);
+    if (man.e) ends[i].e = sidePoint(b, man.e.side, man.e.f);
     for (const [box, side, other, key] of [[a, sa, b, "s"], [b, sb, a, "e"]]) {
+      if (man[key]) continue;   // конец поставлен вручную
       const g = box === a ? r.src + side : r.dst + side;
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push({ i, box, side, other, key });
@@ -985,15 +1050,8 @@ function renderEdges() {
   const ends = computePorts(S.rels);
   S.rels.forEach((r, i) => {
     if (!ends[i]) return;
-    const { s, e, dir } = ends[i];
-    let d;
-    if (dir === "v") {
-      const dy = Math.max(30, Math.abs(e[1] - s[1]) / 2) * (e[1] > s[1] ? 1 : -1);
-      d = `M${s[0]},${s[1]} C${s[0]},${s[1] + dy} ${e[0]},${e[1] - dy} ${e[0]},${e[1]}`;
-    } else {
-      const dx = Math.max(30, Math.abs(e[0] - s[0]) / 2) * (e[0] > s[0] ? 1 : -1);
-      d = `M${s[0]},${s[1]} C${s[0] + dx},${s[1]} ${e[0] - dx},${e[1]} ${e[0]},${e[1]}`;
-    }
+    const { s, e, sa, sb, m } = ends[i];
+    const d = edgeD(s, e, NORMAL[sa], NORMAL[sb], m);
     // Подписи и подсветка — только у стрелки, на которую нажали, или у стрелок выделенной задачи
     const picked = S.selRel === r.id;
     const involved = picked || (S.sel && (r.src === S.sel || r.dst === S.sel));
@@ -1036,6 +1094,22 @@ function renderEdges() {
       render();
     });
     svg.appendChild(hit);
+    // Выделенная стрелка: кружки на концах (переставить конец по краю плитки) и в середине (изогнуть)
+    if (picked && !S.view) {
+      const mid = m ? { x: (s[0] + e[0]) / 2 + m[0], y: (s[1] + e[1]) / 2 + m[1] } : p.getPointAtLength(p.getTotalLength() / 2);
+      for (const [part, x, y, tip] of [["s", s[0], s[1], "Потяните по краю плитки, чтобы переставить начало"],
+                                        ["e", e[0], e[1], "Потяните по краю плитки, чтобы переставить конец"],
+                                        ["m", mid.x, mid.y, "Потяните, чтобы изогнуть стрелку"]]) {
+        const c = document.createElementNS(NS, "circle");
+        c.setAttribute("cx", x); c.setAttribute("cy", y); c.setAttribute("r", part === "m" ? 6 : 6.5);
+        c.setAttribute("class", "eh" + (part === "m" ? " mid" : ""));
+        c.dataset.rel = r.id; c.dataset.part = part;
+        const tt = document.createElementNS(NS, "title");
+        tt.textContent = tip + ". Двойной щелчок — как было автоматически.";
+        c.appendChild(tt);
+        svg.appendChild(c);
+      }
+    }
     // Подписей у концов стрелки нет (пользователь попросил убрать): смысл — в панели по нажатию на стрелку
   });
 }
@@ -1125,7 +1199,72 @@ function setSize(id, now, was, label) {
   pushHistory({ local: true, label: `${label} «${S.items.get(id).subject}»`, undoLocal: () => put(was), redoLocal: () => put(now) });
   render();
 }
+// ---------- ручная форма стрелки ----------
+let edrag = null;
+function setEdgeShape(key, val, label) {
+  const before = S.edges[key] ? JSON.parse(JSON.stringify(S.edges[key])) : null;
+  const put = v => { if (v && Object.keys(v).length) S.edges[key] = JSON.parse(JSON.stringify(v)); else delete S.edges[key]; saveEdges(); };
+  put(val);
+  const after = S.edges[key] ? JSON.parse(JSON.stringify(S.edges[key])) : null;
+  if (JSON.stringify(before) !== JSON.stringify(after))
+    pushHistory({ local: true, label, undoLocal: () => put(before), redoLocal: () => put(after) });
+}
+function edgeEnds(r) { return computePorts(S.rels)[S.rels.indexOf(r)]; }
+function startEdgeDrag(e) {
+  e.preventDefault();
+  e.stopPropagation();
+  const r = S.rels.find(x => String(x.id) === e.target.dataset.rel);
+  if (!r) return;
+  const key = edgeKey(r);
+  edrag = { r, key, part: e.target.dataset.part, before: S.edges[key] ? JSON.parse(JSON.stringify(S.edges[key])) : null, moved: false };
+  // Изгиб: кружок остаётся под курсором — запоминаем, где он был относительно середины прямой
+  const ends = edgeEnds(r);
+  if (edrag.part === "m" && ends) {
+    const cx = +e.target.getAttribute("cx"), cy = +e.target.getAttribute("cy");
+    edrag.m0 = [cx - (ends.s[0] + ends.e[0]) / 2, cy - (ends.s[1] + ends.e[1]) / 2];
+    edrag.p0 = canvasPoint(e);
+  }
+  $("#canvas").classList.add("edging");
+}
+document.addEventListener("mousemove", e => {
+  if (!edrag) return;
+  const [x, y] = canvasPoint(e);
+  const { r, key, part } = edrag;
+  const cur = S.edges[key] ? { ...S.edges[key] } : {};
+  if (part === "m") {
+    if (!edrag.m0) return;
+    cur.m = [Math.round(edrag.m0[0] + x - edrag.p0[0]), Math.round(edrag.m0[1] + y - edrag.p0[1])];
+  } else {
+    const B = S.boxes.get(part === "s" ? r.src : r.dst);
+    if (!B) return;
+    cur[part] = nearestSide(B, x, y);
+  }
+  S.edges[key] = cur;
+  edrag.moved = true;
+  renderEdges();
+});
+document.addEventListener("mouseup", () => {
+  if (!edrag) return;
+  const d = edrag;
+  edrag = null;
+  dragEndedAt = Date.now();   // чтобы щелчок после перетаскивания не снял выделение
+  $("#canvas").classList.remove("edging");
+  if (!d.moved) return;
+  const now = S.edges[d.key];
+  if (d.before) S.edges[d.key] = d.before; else delete S.edges[d.key];
+  setEdgeShape(d.key, now, d.part === "m" ? "изгиб стрелки" : "конец стрелки");
+  renderEdges();
+});
 $("#wrap").addEventListener("dblclick", e => {
+  if (e.target.classList?.contains("eh") && !S.view) {
+    const r = S.rels.find(x => String(x.id) === e.target.dataset.rel);
+    if (!r) return;
+    const key = edgeKey(r), cur = { ...(S.edges[key] || {}) };
+    delete cur[e.target.dataset.part];
+    setEdgeShape(key, cur, "форма стрелки");
+    renderEdges();
+    return;
+  }
   if (!e.target.classList.contains("rsz") || S.view) return;
   const id = +e.target.parentElement.dataset.id;
   if (S.size[id]) setSize(id, null, S.size[id], "обычный размер фазы");
@@ -1134,6 +1273,7 @@ const dragJustEnded = () => Date.now() - dragEndedAt < 250;
 $("#wrap").addEventListener("mousedown", e => {
   if (link) { e.preventDefault(); return; }
   if (e.button !== 0 || e.target.closest("path.hit")) return;
+  if (!S.view && e.target.classList?.contains("eh")) { startEdgeDrag(e); return; }
   if (S.view) { /* только сдвиг схемы ниже */ }
   else if (e.target.classList.contains("ldot")) { startLink(e); return; }
   else if (e.target.classList.contains("rsz")) { startResize(e); return; }
@@ -1244,14 +1384,14 @@ function dragMove(e) {
   if (drag.cand !== null && drag.cand !== undefined) return;
   const pk = drag.tgt;
   const [ox, oy] = originOf(pk);
-  const pv = { id: drag.id, pk, c: Math.max(0, Math.round((x - drag.off[0] - ox) / COL)), y: Math.max(0, Math.round(y - drag.off[1] - oy)) };
+  const pv = { id: drag.id, pk, x: snap(x - drag.off[0] - ox), y: snap(y - drag.off[1] - oy) };
   const was = S.preview;
   S.preview = pv;
   drag.dx = dx; drag.dy = dy;
   document.querySelectorAll(".frame.drop-into").forEach(n => n.classList.toggle("drop-into", +n.dataset.id === pk && pk !== drag.pk));
   if (pk && pk !== drag.pk) document.querySelector(`.frame[data-id="${pk}"]`)?.classList.add("drop-into");
   // Пересчёт раскладки — не чаще раза в кадр
-  if (was && was.pk === pv.pk && was.c === pv.c && Math.abs(was.y - pv.y) < 4) return;
+  if (was && was.pk === pv.pk && was.x === pv.x && was.y === pv.y) return;
   // (таймер, а не requestAnimationFrame: в свёрнутом или фоновом окне WebView кадры могут не приходить)
   if (!drag.raf) drag.raf = setTimeout(() => { if (drag) { drag.raf = 0; moveTiles(); } }, 16);
 }
@@ -1270,7 +1410,7 @@ function freezePlaces(pk, ids) {
   const [ox, oy] = originOf(pk);
   for (const i of ids) {
     const b = S.boxes.get(i);
-    if (b) S.place[i] = { pk, c: Math.round((b.x - ox) / COL), y: Math.round(b.y - oy) };
+    if (b) S.place[i] = { pk, x: Math.round(b.x - ox), y: Math.round(b.y - oy) };
   }
 }
 function dragEnd() {
@@ -1309,25 +1449,27 @@ function dragEnd() {
   // а место самой плитки применим, когда перенос сохранится в OpenProject
   freezePlaces(pv.pk, visKids(pv.pk));
   const b = S.boxes.get(d.id), [ox, oy] = originOf(pv.pk);
-  const slot = { id: d.id, pk: pv.pk, c: Math.round((b.x - ox) / COL), y: Math.round(b.y - oy) };
+  const slot = { id: d.id, pk: pv.pk, x: Math.round(b.x - ox), y: Math.round(b.y - oy) };
   S.preview = null;
   savePlace();
   askMove(d.id, pv.pk || null);
-  if (it.draft) { S.place[d.id] = { pk: slot.pk, c: slot.c, y: slot.y }; savePlace(); render(); }
+  if (it.draft) { S.place[d.id] = { pk: slot.pk, x: slot.x, y: slot.y }; savePlace(); render(); }
   else S.moveSlot = slot;
 }
 $("#resetOrder").onclick = () => {
   if (viewBlock()) return;
-  const o = S.order, p = S.place, z = S.size;
+  const o = S.order, p = S.place, z = S.size, g = S.edges || {};
   S.order = {};
   S.place = {};
   S.size = {};
+  S.edges = {};
   localStorage.removeItem("lazyop.order." + projectSel.value);
   localStorage.removeItem("lazyop.place." + projectSel.value);
   localStorage.removeItem("lazyop.size." + projectSel.value);
+  localStorage.removeItem("lazyop.edges." + projectSel.value);
   pushHistory({ local: true, label: "сброс расположения",
-                undoLocal: () => { S.order = o; S.place = p; S.size = z; localStorage.setItem("lazyop.order." + projectSel.value, JSON.stringify(o)); savePlace(); saveSize(); },
-                redoLocal: () => { S.order = {}; S.place = {}; S.size = {}; localStorage.removeItem("lazyop.order." + projectSel.value); savePlace(); saveSize(); } });
+                undoLocal: () => { S.order = o; S.place = p; S.size = z; S.edges = g; localStorage.setItem("lazyop.order." + projectSel.value, JSON.stringify(o)); savePlace(); saveSize(); saveEdges(); },
+                redoLocal: () => { S.order = {}; S.place = {}; S.size = {}; S.edges = {}; localStorage.removeItem("lazyop.order." + projectSel.value); savePlace(); saveSize(); saveEdges(); } });
   render();
 };
 
@@ -1404,12 +1546,11 @@ function renderPanel() {
   if (!S.sel) {
     panel.innerHTML = notice + `<div class="muted" style="margin-top:10px">Нажмите на задачу в списке или на схеме, чтобы увидеть подробности.<br><br>
       <b>Синяя точка</b> у края плитки — потяните её к другой задаче, чтобы провести стрелку (связь).<br>
-      <b>Нажмите на стрелку</b> — пояснение, «Изменить» и «Удалить связь».<br>
-      <b>Тяните плитку</b> — соседи уступят место, пустоты закроются; <b>на другую фазу</b> — перенос в неё; <b>за рамку фазы</b> — вынести на верхний уровень.<br>
+      <b>Нажмите на стрелку</b> — пояснение, «Изменить» и «Удалить связь»; кружки на её концах тянутся по краю плитки, кружок в середине изгибает стрелку (двойной щелчок — как было).<br>
+      <b>Тяните плитку</b> куда угодно внутри фазы — фаза растянется, мешающие соседи уедут вниз; <b>на другую фазу</b> — перенос в неё; <b>за рамку фазы</b> — вынести на верхний уровень.<br>
       <b>Правая кнопка мыши</b> — меню: создать фазу, задачу, точку, мероприятие; копировать, вырезать, удалить.<br>
       <b>Перетащите плитку на другую фазу</b> — задача переедет в неё (номер сохранится).<br>
       <b>Delete</b> — удалить выделенную, <b>Ctrl+X</b> / <b>Ctrl+V</b> — перенести.<br>
-      <b>Нажмите на стрелку</b> — появятся подписи «сначала / потом» и пояснение.<br>
       <b>Колесо мыши</b> — прокрутка (с Shift — вбок), <b>Ctrl+колесо</b> или <b>зажатое колесо и мышь вперёд/назад</b> — масштаб, <b>перетаскивание пустого места</b> — сдвинуть схему.<br>
       <b>Перетаскивание плитки или заголовка фазы</b> — поменять порядок.<br>
       <b>Ctrl+C</b> — скопировать выделенную задачу, <b>Ctrl+V</b> — вставить копию в выделенную фазу.</div>` +
@@ -1568,8 +1709,8 @@ const ACTIONS = {
       S.pending = null;
       // Перенесли перетаскиванием — плитка встаёт туда, куда её отпустили
       const m = S.moveSlot;
-      // (y чуть меньше: сосед, поднявшийся на это место, пока ждали подтверждения, уступит его)
-      if (m && p.hist?.kind === "parent" && p.hist.id === m.id) { S.place[m.id] = { pk: m.pk, c: m.c, y: m.y - 1 }; savePlace(); }
+      // (y чуть меньше: при равной высоте перенесённая плитка встаёт первой, соседи уступают)
+      if (m && p.hist?.kind === "parent" && p.hist.id === m.id) { S.place[m.id] = { pk: m.pk, x: m.x, y: m.y - 1 }; savePlace(); }
       S.moveSlot = null;
       if (p.hist) pushHistory(p.hist);
       toast("Сохранено в OpenProject");
