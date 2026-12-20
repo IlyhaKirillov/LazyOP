@@ -18,8 +18,9 @@ LazyOP/
 │  ├─ parser.py           текст → ParsedTask (без сети)
 │  ├─ board.py            ответы API → задачи/связи для конструктора; тело копии (без сети)
 │  ├─ op_client.py        запросы к https://project.baumanracing.ru/api/v3
-│  └─ static/             отдаётся по /static/... (index.html, board.html, setup.html — по /, /board, /setup)
-│     ├─ index.html       быстрый ввод; ходит только в /api/* локального сервера
+│  └─ static/             отдаётся по /static/... (board.html, index.html, meetings.html, setup.html — по /, /quick, /meetings, /setup)
+│     ├─ index.html       быстрый ввод (в меню не показан); ходит только в /api/* локального сервера
+│     ├─ meetings.html    заготовка раздела «Совещания»
 │     ├─ board.html       конструктор (схема, панель, сроки, люди, копия)
 │     ├─ datepicker.js    календарь; подключён в index.html и board.html
 │     ├─ setup.html       ввод токена → POST /api/setup; инструкция со скриншотами img/help/
@@ -52,7 +53,8 @@ LazyOP/
 | `POST /api/preview` | разбор текста |
 | `POST /api/create` | создание задач и связей |
 | `GET /` и `/board` | конструктор (главная) |
-| `GET /quick` | быстрый ввод |
+| `GET /quick` | быстрый ввод (в меню не показан) |
+| `GET /meetings` | заготовка «Совещания» |
 | `POST /api/create_one` | одна задача из черновика (board.new_body), ручной режим сроков |
 | `POST /api/set_parent` | перенос в другую фазу / на верхний уровень (PATCH parent, номер тот же) |
 | `POST /api/delete` | удаление навсегда; задачу с детьми сервер не удаляет |

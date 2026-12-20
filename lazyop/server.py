@@ -222,7 +222,8 @@ class App:
         return {"ok": True}
 
     # Связи, которые можно провести стрелкой на схеме (остальные типы OP только показываем)
-    REL_TYPES = ("precedes", "follows", "blocks", "blocked", "relates")
+    # Редкие (duplicates, includes, requires) на сроки не влияют; создание на реальном сервере не проверено
+    REL_TYPES = ("precedes", "follows", "blocks", "blocked", "relates", "duplicates", "includes", "requires")
 
     def add_relation(self, body: dict):
         """Новая связь «from <type> to». Возвращает её в том же виде, что и /api/board."""
@@ -390,9 +391,11 @@ class Handler(BaseHTTPRequestHandler):
                                     "configured": app is not None})
         if app is None:
             return self._send(409, {"error": "нужна настройка", "setup": True})
-        # Главная страница — конструктор; быстрый ввод остался на /quick
+        # Главная страница — конструктор работ. Быстрый ввод убран из меню, но открывается по адресу /quick
         if url.path in ("/quick", "/index.html"):
             return self._send(200, (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if url.path == "/meetings":   # заготовка раздела «Совещания»
+            return self._send(200, (STATIC / "meetings.html").read_bytes(), "text/html; charset=utf-8")
         if url.path.startswith("/avatar/"):
             # Картинка для <img>: без заголовка X-LazyOP (img его не шлёт), только чтение.
             uid = url.path[len("/avatar/"):]

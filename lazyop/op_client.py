@@ -21,6 +21,19 @@ class OpenProjectError(Exception):
         self.message = message
 
 
+def _image_type(data: bytes):
+    """MIME-тип картинки по сигнатуре файла или None, если это не картинка."""
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
 class OpenProjectClient:
     def __init__(self, base_url: str, api_token: str, verify_ssl: bool = True, timeout: float = 20):
         self.base_url = base_url.rstrip("/")
@@ -176,7 +189,13 @@ class OpenProjectClient:
             try:
                 with opener.open(req, timeout=self.timeout) as resp:
                     ctype = resp.headers.get("Content-Type", "")
-                    return (ctype, resp.read(2_000_000)) if ctype.startswith("image/") else None
+                    data = resp.read(2_000_000)
+                    if ctype.startswith("image/"):
+                        return ctype, data
+                    # Хранилище вложений BRT (Yandex Cloud) отдаёт JPEG как application/octet-stream:
+                    # тип узнаём по первым байтам файла
+                    sniffed = _image_type(data)
+                    return (sniffed, data) if sniffed else None
             except urllib.error.HTTPError as e:
                 if 300 <= e.code < 400 and e.headers.get("Location"):
                     url = urllib.parse.urljoin(url, e.headers["Location"])

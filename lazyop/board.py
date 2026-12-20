@@ -84,7 +84,8 @@ _DIRECTION = {
     "required":   ("other", "to", "from"),
 }
 
-_OTHER_LABEL = {"duplicates": "дубликат", "duplicated": "дубликат", "includes": "включает",
+# Подпись редкой связи читается от src к dst: «A дублирует B», «A включает B», «A требует B»
+_OTHER_LABEL = {"duplicates": "дублирует", "duplicated": "дублирует", "includes": "включает",
                 "partof": "включает", "requires": "требует", "required": "требует"}
 
 
@@ -97,7 +98,8 @@ def normalize_relation(rel):
         "id": rel.get("id"),
         "type": rtype,
         "kind": kind,
-        "label": _OTHER_LABEL.get(rtype, ""),
+        # незнакомый тип (если OP добавит новый) — подписываем как есть, чтобы связь не потерялась
+        "label": _OTHER_LABEL.get(rtype, "" if kind != "other" else (rtype or "связь")),
         "fromId": _id_from_href(ends["from"].get("href")),
         "toId": _id_from_href(ends["to"].get("href")),
         "src": _id_from_href(ends[a].get("href")), "srcTitle": ends[a].get("title", ""),

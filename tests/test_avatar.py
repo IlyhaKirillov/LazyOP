@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from lazyop.op_client import OpenProjectClient
 
 PNG = b"\x89PNG\r\n\x1a\nfake"
+JPG = b"\xff\xd8\xff\xe0fake"
 seen = []   # (сервер, путь, был ли Authorization)
 
 
@@ -49,6 +50,10 @@ class AvatarTest(unittest.TestCase):
                 if not h.headers.get("Authorization"):
                     return 401, {}, b""
                 return 200, {"Content-Type": "image/png"}, PNG
+            if h.path == "/api/v3/users/4/avatar":      # JPEG с типом octet-stream, как отдаёт хранилище BRT
+                return 200, {"Content-Type": "application/octet-stream"}, JPG
+            if h.path == "/api/v3/users/5/avatar":      # не картинка
+                return 200, {"Content-Type": "application/octet-stream"}, b"<html>"
             if h.path == "/api/v3/users/2/avatar":      # картинка на чужом сайте
                 return 302, {"Location": other_url + "/avatar/2"}, b""
             return 404, {}, b""
@@ -72,6 +77,10 @@ class AvatarTest(unittest.TestCase):
         # Чужой сайт по http — не ходим вовсе; в любом случае без токена
         self.client.avatar(2)
         self.assertFalse(any(name == "other" and auth for name, _, auth in seen))
+
+    def test_jpeg_sent_as_octet_stream(self):
+        self.assertEqual(self.client.avatar(4), ("image/jpeg", JPG))
+        self.assertIsNone(self.client.avatar(5))
 
     def test_no_avatar(self):
         self.assertIsNone(self.client.avatar(3))

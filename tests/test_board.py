@@ -55,6 +55,12 @@ class BoardTest(unittest.TestCase):
         self.assertEqual((r["kind"], r["src"], r["dst"]), ("block", 20, 10))
         self.assertEqual(self.rel("relates", 1, 2)["kind"], "relates")
         self.assertEqual(self.rel("partof", 1, 2)["label"], "включает")
+        # «1 duplicated 2» — 2 дублирует 1: подпись читается от src к dst
+        d = self.rel("duplicated", 1, 2)
+        self.assertEqual((d["kind"], d["src"], d["dst"], d["label"]), ("other", 2, 1, "дублирует"))
+        # незнакомый тип не теряется: рисуется как прочая связь с подписью-типом
+        u = self.rel("somenewtype", 1, 2)
+        self.assertEqual((u["kind"], u["label"]), ("other", "somenewtype"))
         self.assertEqual((r["fromId"], r["toId"]), (10, 20))
 
     def test_people_links(self):
