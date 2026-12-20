@@ -1,0 +1,294 @@
+"""Минимальный клиент OpenProject API v3 на стандартной библиотеке (без pip install).
+
+Авторизация: Basic, логин "apikey", пароль = API-токен пользователя.
+Эндпоинты сверены с https://www.openproject.org/docs/api/ (декабрь 2026).
+В новых версиях /projects/{id}/... помечены устаревшими в пользу /workspaces/{id}/...,
+поэтому для таких запросов есть запасной путь.
+"""
+
+import base64
+import json
+import ssl
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+class OpenProjectError(Exception):
+    def __init__(self, status, message):
+        super().__init__(f"HTTP {status}: {message}")
+        self.status = status
+        self.message = message
+
+
+class OpenProjectClient:
+    def __init__(self, base_url: str, api_token: str, verify_ssl: bool = True, timeout: float = 20):
+        self.base_url = base_url.rstrip("/")
+        token = base64.b64encode(f"apikey:{api_token}".encode()).decode()
+        self._auth = f"Basic {token}"
+        self.timeout = timeout
+        self._ssl = None if verify_ssl else ssl._create_unverified_context()
+
+    # ---------- низкий уровень ----------
+
+    def _request(self, method: str, path: str, params=None, body=None):
+        url = self.base_url + path
+        if params:
+            url += "?" + urllib.parse.urlencode(params)
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("Authorization", self._auth)
+        req.add_header("Accept", "application/hal+json")
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout, context=self._ssl) as resp:
+                raw = resp.read()
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as e:
+            raise OpenProjectError(e.code, _error_text(e.read())) from None
+        except urllib.error.URLError as e:
+            raise OpenProjectError(0, f"нет связи с сервером: {e.reason}") from None
+
+    def _get_all(self, path: str, params=None):
+        """Собирает все страницы коллекции."""
+        params = dict(params or {})
+        params.setdefault("pageSize", 200)
+        page, items = 1, []
+        while True:
+            params["offset"] = page
+            data = self._request("GET", path, params)
+            elements = data.get("_embedded", {}).get("elements", [])
+            items.extend(elements)
+            total = data.get("total", len(items))
+            if not elements or len(items) >= total:
+                return items
+            page += 1
+
+    def _get_all_fallback(self, project_id: int, tail: str):
+        """Сначала /projects/{id}/tail, при 404 — /workspaces/{id}/tail."""
+        try:
+            return self._get_all(f"/api/v3/projects/{project_id}/{tail}")
+        except OpenProjectError as e:
+            if e.status != 404:
+                raise
+            return self._get_all(f"/api/v3/workspaces/{project_id}/{tail}")
+
+    # ---------- справочники ----------
+
+    def root_info(self):
+        """Имя инстанса и версия (coreVersion видна только администраторам)."""
+        data = self._request("GET", "/api/v3")
+        return {"instanceName": data.get("instanceName"), "coreVersion": data.get("coreVersion")}
+
+    def me(self):
+        data = self._request("GET", "/api/v3/users/me")
+        return {"id": data.get("id"), "name": data.get("name"), "login": data.get("login")}
+
+    def projects(self):
+        items = self._get_all("/api/v3/projects")
+        out = []
+        for p in items:
+            parent = (p.get("_links", {}).get("parent") or {}).get("title")
+            out.append({"id": p["id"], "identifier": p.get("identifier"), "name": p.get("name"),
+                        "parent": parent, "active": p.get("active", True)})
+        return out
+
+    def assignees(self, project_id: int):
+        items = self._get_all_fallback(project_id, "available_assignees")
+        return [{"id": u["id"], "name": u.get("name", ""), "login": u.get("login"),
+                 "kind": u.get("_type")} for u in items]
+
+    def types(self, project_id: int):
+        items = self._get_all_fallback(project_id, "types")
+        return [{"id": t["id"], "name": t.get("name", ""), "color": t.get("color"),
+                 "isMilestone": t.get("isMilestone", False)} for t in items]
+
+    def statuses(self):
+        items = self._get_all("/api/v3/statuses")
+        return [{"id": s["id"], "name": s.get("name", ""), "isClosed": s.get("isClosed", False),
+                 "color": s.get("color")} for s in items]
+
+    def people_fields(self, project_id: int, type_id: int):
+        """Какие поля формы означают «Исполнитель» и «Проверяющий».
+
+        На сервере BRT это дополнительные поля (customField2 — несколько человек, customField5 — один),
+        а стандартные assignee/responsible не заполняются. Ищем по названию в схеме формы;
+        если таких полей нет, берём стандартные.
+        """
+        schema = self._request("GET", f"/api/v3/work_packages/schemas/{project_id}-{type_id}")
+        found = {}
+        for key, val in schema.items():
+            if not key.startswith("customField") or not isinstance(val, dict):
+                continue
+            if val.get("type") not in ("User", "[]User"):
+                continue
+            name = (val.get("name") or "").lower()
+            multi = val.get("type") == "[]User"
+            if "assignee" not in found and (name.startswith("исполн") or "assignee" in name):
+                found["assignee"] = {"key": key, "multi": multi, "name": val.get("name")}
+            elif "reviewer" not in found and (name.startswith("провер") or "review" in name):
+                found["reviewer"] = {"key": key, "multi": multi, "name": val.get("name")}
+        found.setdefault("assignee", {"key": "assignee", "multi": False, "name": "Назначенный"})
+        found.setdefault("reviewer", {"key": "responsible", "multi": False, "name": "Ответственный"})
+        return found
+
+    def project_work_packages(self, project_id: int):
+        """Все пакеты работ проекта, включая закрытые (filters=[] снимает фильтр «только открытые»)."""
+        return self._get_all(f"/api/v3/projects/{project_id}/work_packages", {"filters": "[]"})
+
+    def relations_for(self, ids):
+        """Связи, в которых участвует хотя бы один из пакетов ids."""
+        out, ids = [], [str(i) for i in ids]
+        for k in range(0, len(ids), 100):   # не раздуваем URL
+            flt = [{"involved": {"operator": "=", "values": ids[k:k + 100]}}]
+            out.extend(self._get_all("/api/v3/relations", {"filters": json.dumps(flt)}))
+        seen, uniq = set(), []
+        for r in out:
+            if r["id"] not in seen:
+                seen.add(r["id"])
+                uniq.append(r)
+        return uniq
+
+    def avatar(self, user_id: int):
+        """Картинка аватарки: (content_type, bytes) или None, если её нет.
+
+        /api/v3/users/{id}/avatar отвечает переадресацией (у BRT — на Gravatar). Переадресацию идём
+        сами и без заголовка Authorization, чтобы токен не ушёл на чужой сайт.
+        """
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args, **kwargs):
+                return None
+
+        opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=self._ssl))
+        req = urllib.request.Request(f"{self.base_url}/api/v3/users/{int(user_id)}/avatar")
+        req.add_header("Authorization", self._auth)
+        try:
+            with opener.open(req, timeout=self.timeout) as resp:
+                ctype = resp.headers.get("Content-Type", "")
+                return (ctype, resp.read(2_000_000)) if ctype.startswith("image/") else None
+        except urllib.error.HTTPError as e:
+            location = e.headers.get("Location") if 300 <= e.code < 400 else None
+            if not location:
+                return None
+        except urllib.error.URLError:
+            return None
+        location = urllib.parse.urljoin(self.base_url + "/", location)
+        if not location.startswith("https://"):
+            return None
+        try:
+            with urllib.request.urlopen(location, timeout=self.timeout, context=self._ssl) as resp:
+                ctype = resp.headers.get("Content-Type", "")
+                return (ctype, resp.read(2_000_000)) if ctype.startswith("image/") else None
+        except (urllib.error.HTTPError, urllib.error.URLError):
+            return None   # у Gravatar default=404: аватарки нет
+
+    def get_work_package(self, wp_id: int):
+        return self._request("GET", f"/api/v3/work_packages/{wp_id}")
+
+    def create_raw(self, body: dict):
+        """POST готового тела пакета работ (для копий)."""
+        return self._request("POST", "/api/v3/work_packages", body=body)
+
+    def update_work_package(self, wp_id: int, lock_version: int, fields: dict):
+        """PATCH пакета работ. lockVersion обязателен: защищает от затирания чужих правок."""
+        body = {"lockVersion": lock_version, **fields}
+        return self._request("PATCH", f"/api/v3/work_packages/{wp_id}", body=body)
+
+    def delete_work_package(self, wp_id: int):
+        """Удаление навсегда. Вызывать только после подтверждения пользователя."""
+        return self._request("DELETE", f"/api/v3/work_packages/{int(wp_id)}")
+
+    def priorities(self):
+        items = self._get_all("/api/v3/priorities")
+        return [{"id": p["id"], "name": p.get("name", ""), "isDefault": p.get("isDefault", False)}
+                for p in items if p.get("isActive", True)]
+
+    def allowed_statuses(self, wp_id: int, lock_version: int):
+        """Статусы, в которые можно перевести задачу (зависят от типа, роли и текущего статуса).
+
+        Берутся из формы задачи: POST .../form только проверяет данные и ничего не сохраняет.
+        """
+        form = self._request("POST", f"/api/v3/work_packages/{int(wp_id)}/form",
+                             body={"lockVersion": lock_version})
+        schema = form.get("_embedded", {}).get("schema", {})
+        status = schema.get("status", {})
+        values = status.get("_embedded", {}).get("allowedValues") or []
+        out = [{"id": v["id"], "name": v.get("name", "")} for v in values if "id" in v]
+        if not out:   # бывает, что приходят только ссылки
+            for link in status.get("_links", {}).get("allowedValues", []):
+                href = link.get("href", "")
+                if href.rstrip("/").split("/")[-1].isdigit():
+                    out.append({"id": int(href.rstrip("/").split("/")[-1]), "name": link.get("title", "")})
+        return out
+
+    def search_work_packages(self, query: str, project_id=None, limit: int = 15):
+        """Поиск задач по теме или номеру (с закрытыми). Без project_id — по всему OpenProject."""
+        filters = [{"subjectOrId": {"operator": "**", "values": [query]}}]
+        if project_id:
+            filters.append({"project": {"operator": "=", "values": [str(project_id)]}})
+        data = self._request("GET", "/api/v3/work_packages",
+                             {"filters": json.dumps(filters), "pageSize": limit,
+                              "sortBy": json.dumps([["updatedAt", "desc"]])})
+        out = []
+        for w in data.get("_embedded", {}).get("elements", []):
+            links = w.get("_links", {})
+            proj = links.get("project") or {}
+            out.append({
+                "id": w["id"], "subject": w.get("subject", ""),
+                "type": (links.get("type") or {}).get("title", ""),
+                "status": (links.get("status") or {}).get("title", ""),
+                "projectId": int(proj["href"].rstrip("/").split("/")[-1]) if proj.get("href", "").rstrip("/").split("/")[-1].isdigit() else None,
+                "project": proj.get("title", ""),
+            })
+        return out
+
+    # ---------- запись ----------
+
+    def create_work_package(self, project_id: int, subject: str, description: str = "",
+                            type_id=None, assignee_id=None, assignee_kind=None,
+                            priority_id=None, parent_id=None,
+                            start=None, due=None, assignee_field=None):
+        body = {"subject": subject, "_links": {"project": {"href": f"/api/v3/projects/{project_id}"}}}
+        if description:
+            body["description"] = {"format": "markdown", "raw": description}
+        if start:
+            body["startDate"] = start
+        if due:
+            body["dueDate"] = due
+        links = body["_links"]
+        if type_id:
+            links["type"] = {"href": f"/api/v3/types/{type_id}"}
+        if assignee_id:
+            # Исполнителем может быть и группа: у неё ссылка /groups/{id} (не проверено на вашем сервере).
+            kind = "groups" if assignee_kind == "Group" else "users"
+            link = {"href": f"/api/v3/{kind}/{assignee_id}"}
+            # assignee_field из people_fields(): на сервере BRT это customField2 (список людей).
+            field = assignee_field or {"key": "assignee", "multi": False}
+            links[field["key"]] = [link] if field["multi"] else link
+        if priority_id:
+            links["priority"] = {"href": f"/api/v3/priorities/{priority_id}"}
+        if parent_id:
+            links["parent"] = {"href": f"/api/v3/work_packages/{parent_id}"}
+        data = self._request("POST", "/api/v3/work_packages", body=body)
+        return {"id": data["id"], "subject": data.get("subject")}
+
+    def create_relation(self, from_id: int, to_id: int, rel_type: str = "follows"):
+        """from_id <rel_type> to_id. Для follows: from_id начинается после to_id."""
+        body = {"type": rel_type, "_links": {"to": {"href": f"/api/v3/work_packages/{to_id}"}}}
+        return self._request("POST", f"/api/v3/work_packages/{from_id}/relations", body=body)
+
+    def work_package_url(self, wp_id: int) -> str:
+        return f"{self.base_url}/work_packages/{wp_id}"
+
+
+def _error_text(raw: bytes) -> str:
+    """Достаёт человекочитаемое сообщение из ответа-ошибки OpenProject."""
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        return raw[:300].decode("utf-8", "replace") if raw else "пустой ответ"
+    inner = data.get("_embedded", {}).get("errors")
+    if inner:
+        return "; ".join(e.get("message", "") for e in inner)
+    return data.get("message", str(data)[:300])

@@ -1,0 +1,1956 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LazyOP — конструктор</title>
+<link rel="icon" href="/static/img/app.png">
+<script>document.documentElement.dataset.theme = localStorage.getItem("lazyop.theme") ||
+  (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
+<link rel="stylesheet" href="/static/brt.css">
+<style>
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; }
+  .toolbar { display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+  .toolbar .grow { flex: 1; }
+  .toolbar label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); align-items: center; flex-wrap: wrap; }
+  .legend span { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .legend b { font-weight: 600; color: var(--text); }
+  #overdueBtn { color: var(--err); border-color: var(--err); }
+  #overdueBtn[hidden] { display: none; }
+  .zoom { display: flex; align-items: center; gap: 4px; }
+  .zoom button { padding: 2px 9px; }
+  .zoom span { min-width: 42px; text-align: center; font-size: 12px; }
+
+  .work { flex: 1; min-height: 0; display: grid;
+          grid-template-columns: var(--lw, 260px) 5px minmax(0, 1fr) 5px var(--rw, 360px); }
+  .split { cursor: col-resize; background: var(--line); }
+  .split:hover, .split.on { background: var(--brt-orange); }
+  #tree { overflow: auto; padding: 6px 0; background: var(--card); }
+  .trow { display: flex; gap: 6px; align-items: center; padding: 3px 10px; cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .trow:hover { background: var(--chip); }
+  .trow.sel { background: var(--tag); }
+  .trow .bar { width: 4px; align-self: stretch; border-radius: 2px; background: var(--tc, #888); flex: none; }
+  .trow .t { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .trow .d { font-size: 11.5px; color: var(--muted); }
+  .trow.closed .t { color: var(--muted); text-decoration: line-through; }
+  .trow.overdue .d { color: var(--err); font-weight: 600; }
+  .trow.container .t { font-weight: 600; }
+
+  #graphBox { position: relative; min-width: 0; min-height: 0; }
+  .zoomfloat { position: absolute; right: 14px; bottom: 18px; display: flex; flex-direction: column; gap: 4px; z-index: 4; }
+  .zoomfloat button { width: 34px; height: 34px; padding: 0; font-size: 18px; line-height: 1; box-shadow: var(--shadow); }
+  #wrap { position: absolute; inset: 0; overflow: auto; cursor: grab;
+          background: radial-gradient(circle, var(--line) 1px, transparent 1px) 0 0 / 22px 22px; }
+  #wrap.panning { cursor: grabbing; }
+  #wrap.zooming { cursor: ns-resize; }
+  #wrap .wp, #wrap .frame-head { cursor: pointer; }
+  #sizer { position: relative; }
+  #canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #measure { position: absolute; left: -10000px; top: 0; visibility: hidden; }
+  #edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 2; }
+  #edges path { fill: none; pointer-events: stroke; }
+  #edges path.hit { stroke: transparent; stroke-width: 12; cursor: help; }
+  #edges .order { stroke: var(--brt-blue-light); stroke-width: 2; }
+  #edges .block { stroke: #e0524f; stroke-width: 2; stroke-dasharray: 7 5; }
+  #edges .relates { stroke: var(--muted); stroke-width: 1.2; }
+  #edges .other { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 2 4; }
+  #edges .dim { opacity: .2; }
+  #edges .hl { stroke-width: 3.2; }
+  #edges .lbl { font-size: 11px; font-weight: 600; fill: var(--text); stroke: none; }
+  #edges .lbl-order { fill: var(--accent); }
+  #edges .lbl-block { fill: #e0524f; }
+  #edges .lbl-other, #edges .lbl-relates { fill: var(--muted); }
+
+  .frame { position: absolute; border: 1.5px dashed var(--tc, var(--brt-orange)); border-radius: 12px;
+           background: color-mix(in srgb, var(--tc, var(--brt-orange)) 6%, transparent); }
+  .frame.sel { border-style: solid; box-shadow: 0 0 0 3px color-mix(in srgb, var(--tc) 35%, transparent); }
+  .frame.overdue { border-color: var(--err); }
+  /* шапка фазы: название целиком первой строкой, номер, тип, даты и пометки — ниже, с переносом */
+  .frame-head { display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; padding: 8px 12px; font-size: 12.5px; box-sizing: border-box; }
+  .frame-head b { font-size: 14px; flex: 1 1 100%; line-height: 1.3; overflow-wrap: anywhere; }
+  .frame-head .meta { color: var(--muted); white-space: nowrap; }
+  .frame-head .mode, .frame-head .warn, .frame-head .od { flex: none; white-space: nowrap; }
+  .mode { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--chip); color: var(--muted); }
+  .mode.auto { background: #fff1d6; color: #8a5300; }
+  :root[data-theme="dark"] .mode.auto { background: #4a3510; color: #ffd28a; }
+  .warn { color: #c77700; font-size: 11.5px; }
+
+  .wp { position: absolute; background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--tc, #888);
+        border-radius: 9px; padding: 7px 10px; cursor: pointer; box-shadow: var(--shadow);
+        display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; z-index: 1; }
+  .wp:hover { border-color: var(--accent); border-left-color: var(--tc, #888); }
+  .wp.sel { outline: 3px solid var(--brt-orange); outline-offset: 1px; }
+  .wp.closed { opacity: .55; }
+  .wp.milestone { border-radius: 18px; border-left-width: 1px; border-color: var(--tc); }
+  .wp.overdue { border-color: var(--err); border-left-color: var(--err); background: color-mix(in srgb, var(--err) 7%, var(--card)); }
+  .wp.copied { outline: 2px dashed var(--accent); outline-offset: 2px; }
+  .wp-top { display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--muted); }
+  .wp-top .grow { flex: 1; }
+  .pill { font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: var(--sc, var(--chip)); color: #13233a; white-space: nowrap; }
+  .wp-subj { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+  .wp-dates { color: var(--muted); }
+  .od { color: var(--err); font-weight: 600; }
+  .wp-ppl { color: var(--muted); display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; }
+  .wp-ppl .who { display: inline-flex; gap: 3px; align-items: center; }
+
+  /* во время перетаскивания плитки плавно разъезжаются; место захваченной — оранжевый пунктир */
+  #canvas.dragging .wp, #canvas.dragging .frame { transition: left .2s ease, top .2s ease, width .2s ease, height .2s ease; }
+  .frame.drop-into { border-style: solid; border-width: 3px; border-color: var(--brt-orange);
+                     background: color-mix(in srgb, var(--brt-orange) 14%, transparent); }
+  .wp.draft { border-style: dashed; border-left-style: solid; background: color-mix(in srgb, var(--brt-orange) 9%, var(--card)); }
+  .ctx { position: fixed; z-index: 97; min-width: 230px; background: var(--card); color: var(--text); border: 1px solid var(--line);
+         border-radius: 9px; box-shadow: 0 10px 34px rgba(0,0,0,.35); padding: 4px; font-size: 13px; }
+  .ctx .h { padding: 5px 10px 3px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .ctx .i { display: flex; gap: 8px; align-items: center; padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+  .ctx .i:hover { background: var(--tag); }
+  .ctx .i .k { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+  .ctx .i .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .ctx .i.danger { color: var(--err); }
+  .ctx .sep { height: 1px; background: var(--line); margin: 4px 6px; }
+  .wp.drag-src, .frame.drag-src { opacity: .45; outline: 2px dashed var(--brt-orange); outline-offset: 2px; }
+  #ghost { position: fixed; z-index: 90; pointer-events: none; background: var(--card); border: 2px solid var(--brt-orange);
+           border-radius: 8px; padding: 5px 10px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.3); max-width: 260px; }
+
+  .av { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; flex: none;
+        font-size: 9px; font-weight: 700; color: #fff; overflow: hidden; object-fit: cover; vertical-align: middle; }
+
+  #panel { overflow: auto; padding: 14px 16px; background: var(--card); }
+  #panel h2 { font-size: 17px; margin: 4px 0 8px; line-height: 1.3; }
+  #panel h4 { margin: 14px 0 5px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+  #panel .line { margin: 3px 0; }
+  #panel .lnk { color: var(--link); cursor: pointer; text-decoration: underline dotted; }
+  #panel .desc { white-space: pre-wrap; font-size: 13px; background: var(--chip); border-radius: 8px; padding: 8px 10px; max-height: 260px; overflow: auto; }
+  #panel .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  #panel .btns button { padding: 3px 10px; font-size: 12.5px; }
+  .gsearch { position: relative; flex: 1 1 320px; min-width: 110px; max-width: 420px; }
+  header.top { min-width: 0; overflow: visible; }
+  header.top select { min-width: 150px; }
+  header.top .who { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header.top .nav a { white-space: nowrap; }
+  body { overflow: hidden; }
+  .gsearch input { width: 100%; background: rgba(255,255,255,.95); color: #13233a; border-color: transparent; }
+  :root[data-theme="dark"] .gsearch input { background: var(--field); color: var(--text); border-color: var(--line); }
+  #gres { position: absolute; right: 0; top: calc(100% + 4px); width: max(100%, 460px); max-width: calc(100vw - 16px); max-height: 420px; overflow: auto; z-index: 96;
+          background: var(--card); color: var(--text); border: 1px solid var(--line); border-top: 3px solid var(--brt-orange);
+          border-radius: 10px; box-shadow: 0 10px 34px rgba(0,0,0,.3); padding: 4px; }
+  #gres[hidden] { display: none; }
+  .gr { display: flex; gap: 8px; align-items: baseline; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+  .gr:hover, .gr.on { background: var(--tag); }
+  .gr .s { flex: 1; min-width: 0; }
+  .gr .s b { font-weight: 600; }
+  .gr .m { font-size: 11.5px; color: var(--muted); display: block; }
+  .gr a { font-size: 12px; flex: none; }
+  .gnote { padding: 8px; color: var(--muted); font-size: 12.5px; }
+  .pchoose { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; width: 100%; text-align: left;
+             background: transparent; border: 1px dashed transparent; padding: 3px 4px; margin: 2px 0 4px; min-height: 32px; }
+  .pchoose:hover { border-color: var(--line); background: var(--chip); }
+  .pchoose .arr { color: var(--muted); margin-left: 2px; }
+  .pickrow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+  .pick { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; font-size: 12.5px; }
+  .pick .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .people { display: flex; flex-wrap: wrap; gap: 5px; margin: 3px 0 4px; }
+  .person { display: inline-flex; align-items: center; gap: 5px; background: var(--chip); border-radius: 14px; padding: 2px 9px 2px 2px; font-size: 12.5px; }
+  .explain { font-size: 12px; color: var(--muted); margin: 4px 0; }
+  .confirm { border: 1px solid var(--brt-orange); border-radius: 9px; padding: 8px 10px; margin-top: 8px; background: color-mix(in srgb, var(--brt-orange) 8%, transparent); }
+  .rel { margin: 4px 0; display: flex; gap: 6px; align-items: baseline; }
+  .rel .ico { flex: none; width: 18px; text-align: center; font-weight: 700; }
+  .rel.order .ico { color: var(--brt-blue-light); }
+  .rel.block .ico { color: #e0524f; }
+
+  /* выпадающий список людей */
+  .pp { position: fixed; z-index: 95; width: 320px; background: var(--card); color: var(--text); border: 1px solid var(--line);
+        border-top: 3px solid var(--brt-orange); border-radius: 10px; box-shadow: 0 10px 34px rgba(0,0,0,.3); padding: 10px; }
+  .pp-title { font-weight: 600; margin-bottom: 4px; }
+  .pp input[type=text] { width: 100%; }
+  .pp-list { max-height: 300px; overflow: auto; margin: 8px 0; }
+  .pp-list label { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+  .pp-list label:hover { background: var(--chip); }
+  .pp-list label.on { background: var(--tag); }
+  .pp-foot { display: flex; gap: 6px; justify-content: space-between; align-items: center; }
+  .pp-foot .cnt { font-size: 12px; color: var(--muted); }
+
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--header); color: #fff;
+           padding: 8px 16px; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.3); z-index: 99; max-width: 80vw; }
+  #toast[hidden] { display: none; }
+  #toast.err { background: #8e2020; }
+
+  .modal .form-row { margin: 10px 0; }
+  .modal .form-row > label { display: block; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 3px; }
+  .modal input[type=text], .modal textarea, .modal select { width: 100%; }
+  .modal textarea { min-height: 90px; resize: vertical; }
+  .modal .choose { width: 100%; text-align: left; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-height: 34px; }
+  .modal .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .modal .relopt { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0; font-size: 13px; }
+  .modal .relopt.off { color: var(--muted); }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">
+    <img src="/static/img/brt-logo.png" alt="BRT">
+    <span class="sep"></span>
+    <span class="name">LazyOP</span>
+  </span>
+  <nav class="nav"><a href="/" class="on">Конструктор</a><a href="/quick">Быстрый ввод</a></nav>
+  <span id="projParent" class="proj-parent"></span>
+  <select id="project" title="Проект" class="placeholder">
+    <option value="" disabled selected>Выберите проект</option>
+  </select>
+  <span class="gsearch">
+    <input id="gq" type="search" placeholder="Поиск задачи или фазы по всему OpenProject (Ctrl+F)" autocomplete="off">
+    <div id="gres" hidden></div>
+  </span>
+  <span class="grow"></span>
+  <span id="who" class="who"></span>
+  <a href="/setup" class="small" title="Сменить сервер или API-токен">Токен</a>
+  <button class="theme-toggle" type="button"></button>
+</header>
+
+<div class="toolbar">
+  <button id="reload" title="Перечитать задачи с сервера">Обновить</button>
+  <span class="zoom"><button id="undoBtn" disabled>↶ Отменить</button><button id="redoBtn" disabled>↷</button></span>
+  <label><input type="checkbox" id="showClosed"> показать закрытые</label>
+  <button id="overdueBtn" hidden title="Показать следующую просроченную задачу"></button>
+  <button id="resetOrder" title="Вернуть порядок фаз и задач по датам">Сбросить порядок</button>
+  <span class="grow"></span>
+  <span class="legend">
+    <span><b>сначала</b><svg width="38" height="10"><path d="M2 5 H32" stroke="#4291d0" stroke-width="2"/><path d="M30 1 L37 5 L30 9z" fill="#4291d0"/></svg><b>потом</b> (двигает сроки)</span>
+    <span><b>закрыть первой</b><svg width="38" height="10"><path d="M2 5 H32" stroke="#e0524f" stroke-width="2" stroke-dasharray="7 5"/><path d="M30 1 L37 5 L30 9z" fill="#e0524f"/></svg><b>закрыть после</b></span>
+    <span><svg width="30" height="10"><path d="M2 5 H28" stroke="#8d9db3" stroke-width="1.2"/></svg> просто связаны</span>
+  </span>
+  <span class="zoom"><button id="zoomOut" title="Отдалить (Ctrl+колесо или зажатое колесо и мышь назад)">−</button><span id="zoomVal">100%</span><button id="zoomIn" title="Приблизить (Ctrl+колесо или зажатое колесо и мышь вперёд)">+</button><button id="zoomFit" title="Вместить всё">⤢</button></span>
+</div>
+
+<div class="work" id="work">
+  <div id="tree"></div>
+  <div class="split" data-side="left" title="Потяните, чтобы изменить ширину"></div>
+  <div id="graphBox">
+    <div id="wrap"><div id="sizer"><div id="canvas"><svg id="edges"></svg><div id="measure"></div></div></div></div>
+    <div class="zoomfloat">
+      <button id="zIn2" title="Приблизить (Ctrl+колесо вверх)">+</button>
+      <button id="zOut2" title="Отдалить (Ctrl+колесо вниз)">−</button>
+      <button id="zFit2" title="Вместить всё">⤢</button>
+    </div>
+  </div>
+  <div class="split" data-side="right" title="Потяните, чтобы изменить ширину"></div>
+  <div id="panel"></div>
+</div>
+
+<div id="toast" hidden></div>
+
+<!-- окно копии -->
+<div class="modal-bg" id="copyBg" hidden>
+  <div class="modal" role="dialog" aria-labelledby="copyTitle">
+    <div class="modal-head"><h2 id="copyTitle">Копия задачи</h2><button class="close" data-close>×</button></div>
+    <div class="modal-body" id="copyBody"></div>
+  </div>
+</div>
+
+<script src="/static/theme.js"></script>
+<script src="/static/datepicker.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const projectSel = $("#project");
+const S = {
+  items: new Map(), rels: [], meta: null, fields: null, projects: [],
+  sel: null, selRel: null, clip: null, showClosed: false, zoom: 1,
+  boxes: new Map(), children: new Map(), heights: new Map(), order: {},
+  pending: null, notice: null, overdueIdx: 0,
+};
+
+// ---------- общее ----------
+async function api(path, body) {
+  const opt = { headers: { "X-LazyOP": "1" } };
+  if (body !== undefined) {
+    opt.method = "POST";
+    opt.headers["Content-Type"] = "application/json";
+    opt.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opt);
+  const data = await r.json().catch(() => ({ error: "сервер вернул не JSON" }));
+  if (r.status === 409 && data.setup) { location.href = "/setup"; throw new Error("нужна настройка"); }
+  if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+  return data;
+}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const todayIso = () => DatePicker.toIso(new Date());
+let toastTimer = null;
+function toast(text, err = false, ms = 3500) {
+  const t = $("#toast");
+  t.textContent = text;
+  t.className = err ? "err" : "";
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+function shortDate(iso) {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-");
+  return `${d}.${m}` + (+y !== new Date().getFullYear() ? "." + y.slice(2) : "");
+}
+function datesText(it) {
+  if (it.milestone) return it.start ? "◆ " + shortDate(it.start) : "без даты";
+  if (!it.start && !it.due) return "без сроков";
+  return (it.start ? shortDate(it.start) : "…") + " – " + (it.due ? shortDate(it.due) : "без срока");
+}
+function daysDiff(a, b) { return Math.round((DatePicker.fromIso(b) - DatePicker.fromIso(a)) / 86400000); }
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+// Просрочена: срок прошёл, а задача не закрыта
+function overdueDays(it) {
+  if (!it.due || it.status.closed) return 0;
+  const n = daysDiff(it.due, todayIso());
+  return n > 0 ? n : 0;
+}
+const isPhaseType = it => /фаз|phase/i.test(it.type.name);
+const isContainer = it => (S.children.get(it.id) || []).length > 0 || isPhaseType(it);
+const names = list => list.map(p => p.name).join(", ");
+const shortName = n => { const p = n.trim().split(/\s+/); return p.length > 1 ? p[p.length - 1] + " " + p[0][0] + "." : n; };
+
+// ---------- аватарки ----------
+// Картинку отдаёт локальный сервер (/avatar/ID); нет картинки — кружок с инициалами.
+function initials(name) {
+  const p = (name || "?").replace(/\(.*?\)/g, "").trim().split(/\s+/);
+  return ((p[0] || "?")[0] + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase();
+}
+function colorFor(name) {
+  let h = 0;
+  for (const c of name || "") h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `hsl(${h} 45% 45%)`;
+}
+function avatarHtml(href, name, size = 20) {
+  const m = /\/users\/(\d+)$/.exec(href || "");
+  const style = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px;background:${colorFor(name)}`;
+  const ini = `<span class="av" style="${style}" title="${esc(name)}">${esc(initials(name))}</span>`;
+  if (!m) return ini;
+  // onerror заменяет картинку инициалами
+  return `<img class="av" src="/avatar/${m[1]}" alt="" style="${style}" title="${esc(name)}" ` +
+    `onerror="this.outerHTML=this.dataset.f" data-f="${esc(ini)}">`;
+}
+const personChip = p => `<span class="person">${avatarHtml(p.href, p.name, 22)}${esc(p.name)}</span>`;
+
+// ---------- загрузка ----------
+async function init() {
+  restoreWidths();
+  try {
+    const [info, projects] = await Promise.all([api("/api/info"), api("/api/projects")]);
+    $("#who").textContent = info.me.name + " · " + info.base_url.replace(/^https?:\/\//, "");
+    $("#who").dataset.base = info.base_url.replace(/\/$/, "");
+    S.projects = projects;
+    fillProjects(projects);
+    if (projectSel.value) await load();
+    else showEmpty("Выберите проект вверху.");
+  } catch (e) { toast("Ошибка: " + e.message, true, 8000); }
+}
+
+function fillProjects(projects) {
+  const groups = {};
+  for (const p of projects) (groups[p.parent || "Верхний уровень"] ||= []).push(p);
+  projectSel.innerHTML = '<option value="" disabled selected>Выберите проект</option>';
+  for (const g of Object.keys(groups).sort()) {
+    const og = document.createElement("optgroup");
+    og.label = g;
+    for (const p of groups[g].sort((a, b) => a.name.localeCompare(b.name))) {
+      const o = document.createElement("option");
+      o.value = p.id; o.textContent = p.name;
+      og.appendChild(o);
+    }
+    projectSel.appendChild(og);
+  }
+  const saved = localStorage.getItem("lazyop.project");
+  if (saved && projects.some(p => String(p.id) === saved)) projectSel.value = saved;
+  updateProjectLabel();
+}
+// Над каким проектом висит выбранный: «BRT-9D SC ›»
+function updateProjectLabel() {
+  projectSel.classList.toggle("placeholder", !projectSel.value);
+  const p = S.projects.find(x => String(x.id) === projectSel.value);
+  $("#projParent").textContent = p && p.parent ? p.parent + " ›" : "";
+  $("#projParent").title = p && p.parent ? `Проект «${p.name}» входит в «${p.parent}»` : "";
+}
+
+projectSel.addEventListener("change", () => {
+  localStorage.setItem("lazyop.project", projectSel.value);
+  updateProjectLabel();
+  S.sel = null; S.clip = null;
+  S.undo = []; S.redo = []; S.drafts.clear(); updateHistButtons();   // история и черновики — только для своего проекта
+  load();
+});
+
+async function load(keepNotice) {
+  const prev = new Map([...S.items.values()].map(it => [it.id, it.start + "|" + it.due]));
+  $("#reload").disabled = true;
+  try {
+    const [board, meta] = await Promise.all([
+      api(`/api/board?project=${projectSel.value}`),
+      api(`/api/meta?project=${projectSel.value}`),
+    ]);
+    S.items = new Map(board.items.map(it => [it.id, it]));
+    // Черновики не на сервере — возвращаем их на схему после перечитывания
+    for (const d of S.drafts.values()) {
+      if (d.parent && !S.items.has(d.parent)) d.parent = null;
+      S.items.set(d.id, d);
+    }
+    S.rels = board.relations;
+    S.fields = board.fields;
+    S.meta = meta;
+    if (meta.usersNote && !keepNotice) toast(meta.usersNote, true, 9000);
+    S.order = JSON.parse(localStorage.getItem("lazyop.order." + projectSel.value) || "{}");
+    S.notice = null;
+    if (keepNotice && prev.size) {
+      // Что OpenProject сдвинул сам (родители, наследники)
+      const moved = [];
+      for (const it of S.items.values()) {
+        const was = prev.get(it.id);
+        if (was && was !== it.start + "|" + it.due && it.id !== keepNotice.except) {
+          const [s, d] = was.split("|");
+          moved.push(`#${it.id} «${it.subject}»: ${datesText({ ...it, start: s === "null" ? null : s, due: d === "null" ? null : d })} → ${datesText(it)}`);
+        }
+      }
+      S.notice = moved.length ? { title: "OpenProject сам сдвинул сроки:", lines: moved } : null;
+    }
+    if (S.sel && !S.items.has(S.sel)) S.sel = null;
+    render();
+  } catch (e) {
+    toast("Не удалось загрузить: " + e.message, true, 8000);
+  } finally {
+    $("#reload").disabled = false;
+  }
+}
+
+function showEmpty(text) {
+  $("#tree").innerHTML = "";
+  $("#canvas").querySelectorAll(".wp,.frame").forEach(n => n.remove());
+  $("#edges").innerHTML = "";
+  $("#panel").innerHTML = `<div class="empty">${esc(text)}</div>`;
+}
+
+// ---------- дерево видимых задач и порядок ----------
+function buildTree() {
+  S.children = new Map();
+  for (const it of S.items.values()) {
+    const p = it.parent && S.items.has(it.parent) ? it.parent : 0;
+    if (!S.children.has(p)) S.children.set(p, []);
+    S.children.get(p).push(it.id);
+  }
+  // Видимость: закрытые прячем, если у них нет открытых потомков
+  const vis = new Set();
+  const walk = id => {
+    let any = false;
+    for (const c of S.children.get(id) || []) if (walk(c)) any = true;
+    const it = S.items.get(id);
+    const show = id === 0 || any || S.showClosed || !it.status.closed;
+    if (show && id) vis.add(id);
+    return show && id !== 0;
+  };
+  walk(0);
+  S.visible = vis;
+}
+// Порядок соседей: сначала как вы расставили перетаскиванием, остальные — по дате начала
+function sortKids(parent, ids) {
+  const saved = S.order[parent] || [];
+  const pos = new Map(saved.map((id, i) => [id, i]));
+  return ids.sort((a, b) => {
+    const pa = pos.has(a) ? pos.get(a) : Infinity, pb = pos.has(b) ? pos.get(b) : Infinity;
+    if (pa !== pb) return pa - pb;
+    const A = S.items.get(a), B = S.items.get(b);
+    return (A.start || "9999").localeCompare(B.start || "9999") || a - b;
+  });
+}
+function visKids(id) { return sortKids(id, (S.children.get(id) || []).filter(c => S.visible.has(c))); }
+function saveOrder(parent, ids) {
+  S.order[parent] = ids;
+  localStorage.setItem("lazyop.order." + projectSel.value, JSON.stringify(S.order));
+}
+
+// ---------- раскладка: сверху вниз ----------
+// Наверху цель (то, что ни перед чем не стоит), ниже — задачи, после которых она начнётся.
+// Задачи без связей выстраиваются строками с переносом, чтобы схема не растягивалась в ширину.
+const CW = 236, GAPX = 18, GAPY = 16, RANKGAP = 58, PADX = 14, PADTOP = 44, PADB = 16, MINFRAME = 360;
+
+function measureHeights() {
+  const m = $("#measure");
+  m.innerHTML = "";
+  S.heights = new Map();
+  const leaves = [...S.visible].filter(id => !visKids(id).length && !isPhaseType(S.items.get(id)));
+  const els = leaves.map(id => { const c = cardEl(S.items.get(id), { x: 0, y: 0, w: CW, h: null }); m.appendChild(c); return [id, c]; });
+  for (const [id, c] of els) S.heights.set(id, Math.max(70, c.offsetHeight));
+  m.innerHTML = "";
+}
+
+function arrange(ids, maxW) {
+  // ранг: 0 — ни перед кем не стоит (цель), 1 — стоит перед рангом 0 и т. д.
+  const set = new Set(ids), rank = new Map(ids.map(i => [i, 0]));
+  const order = S.rels.filter(r => r.kind === "order" && set.has(r.src) && set.has(r.dst));
+  for (let k = 0; k < ids.length; k++) {
+    let changed = false;
+    for (const r of order) {
+      if (rank.get(r.src) < rank.get(r.dst) + 1) { rank.set(r.src, rank.get(r.dst) + 1); changed = true; }
+    }
+    if (!changed) break;
+  }
+  const sizes = new Map(ids.map(i => [i, sizeOf(i)]));
+  const widest = Math.max(0, ...[...sizes.values()].map(s => s.w));
+  const limit = Math.max(maxW, widest);
+  const pos = [];
+  let y = 0, W = 0;
+  const maxRank = Math.max(0, ...rank.values());
+  for (let R = 0; R <= maxRank; R++) {
+    const row = ids.filter(i => rank.get(i) === R);
+    if (!row.length) continue;
+    let x = 0, lineH = 0;
+    for (const i of row) {
+      const sz = sizes.get(i);
+      if (x > 0 && x + sz.w > limit) { y += lineH + GAPY; x = 0; lineH = 0; }
+      pos.push({ id: i, x, y, ...sz });
+      x += sz.w + GAPX;
+      lineH = Math.max(lineH, sz.h);
+      W = Math.max(W, x - GAPX);
+    }
+    y += lineH + RANKGAP;
+  }
+  return { w: W, h: Math.max(0, y - RANKGAP), pos };
+}
+
+function sizeOf(id) {
+  const kids = visKids(id);
+  const it = S.items.get(id);
+  if (!kids.length && !isPhaseType(it)) return { w: CW, h: S.heights.get(id) || 100 };
+  if (!kids.length) { const pt = headHeight(it, MINFRAME); return { w: MINFRAME, h: pt + 40, sub: null, pt }; }
+  // Внутри фазы — до трёх плиток в строку
+  const sub = arrange(kids, 3 * CW + 2 * GAPX);
+  const w = Math.max(sub.w + 2 * PADX, MINFRAME);
+  const pt = headHeight(it, w);
+  return { w, h: sub.h + pt + PADB, sub, pt };
+}
+
+function place(layout, ox, oy) {
+  for (const p of layout.pos) {
+    const box = { x: ox + p.x, y: oy + p.y, w: p.w, h: p.h, frame: p.sub !== undefined };
+    S.boxes.set(p.id, box);
+    if (p.sub) place(p.sub, box.x + PADX, box.y + (p.pt || PADTOP));
+  }
+}
+
+// ---------- отрисовка ----------
+function render() {
+  buildTree();
+  renderTree();
+  renderGraph();
+  renderPanel();
+  renderOverdue();
+}
+
+function renderTree() {
+  const tree = $("#tree");
+  tree.innerHTML = "";
+  const add = (id, depth) => {
+    const it = S.items.get(id);
+    const row = document.createElement("div");
+    row.className = "trow" + (S.sel === id ? " sel" : "") + (it.status.closed ? " closed" : "") +
+      (overdueDays(it) ? " overdue" : "") + (isContainer(it) ? " container" : "");
+    row.style.paddingLeft = 8 + depth * 14 + "px";
+    row.style.setProperty("--tc", it.type.color || "#888");
+    row.title = `#${it.id} ${it.subject}\n${it.type.name}, ${it.status.name}`;
+    row.innerHTML = `<span class="bar"></span><span class="t">${esc(it.subject)}</span><span class="d">${esc(datesText(it))}</span>`;
+    row.dataset.id = id;
+    row.addEventListener("click", () => select(id, true));
+    tree.appendChild(row);
+    for (const c of visKids(id)) add(c, depth + 1);
+  };
+  const roots = visKids(0);
+  if (!roots.length) tree.innerHTML = '<div class="empty">В проекте нет задач.</div>';
+  for (const r of roots) add(r, 0);
+}
+
+// Посчитать положение всех плиток и рамок (S.boxes) и размер холста
+function layoutAll() {
+  const canvas = $("#canvas"), svg = $("#edges");
+  S.boxes = new Map();
+  const rootW = Math.max(900, $("#wrap").clientWidth - 60);
+  const top = arrange(visKids(0), rootW);
+  const M = 24;
+  place(top, M, M);
+  const W = top.w + 2 * M + 40, H = top.h + 2 * M + 40;
+  canvas.style.width = W + "px"; canvas.style.height = H + "px";
+  svg.setAttribute("width", W); svg.setAttribute("height", H);
+  applyZoom();
+}
+
+function renderGraph() {
+  const canvas = $("#canvas");
+  canvas.querySelectorAll(".wp,.frame").forEach(n => n.remove());
+  measureHeights();
+  layoutAll();
+  const draw = id => {
+    const it = S.items.get(id), b = S.boxes.get(id);
+    canvas.appendChild(b.frame ? frameEl(it, b) : cardEl(it, b));
+    for (const c of visKids(id)) draw(c);
+  };
+  for (const r of visKids(0)) draw(r);
+  renderEdges();
+}
+
+function headHtml(it) {
+  const kids = visKids(it.id).map(i => S.items.get(i));
+  const out = it.manual && it.start && it.due && kids.some(k => (k.start && k.start < it.start) || (k.due && k.due > it.due));
+  const od = overdueDays(it);
+  return `<div class="frame-head" title="${esc(it.subject)} — потяните за заголовок, чтобы переставить"><b>${esc(it.subject)}</b>` +
+    `<span class="meta">#${it.id} · ${esc(it.type.name)} · ${esc(datesText(it))}</span>` +
+    (it.manual ? `<span class="mode" title="Даты фазы задаёте вы, задачи внутри их не двигают">даты: вручную</span>`
+               : `<span class="mode auto" title="Фаза растягивается от первой до последней задачи внутри">даты: по задачам</span>`) +
+    (out ? `<span class="warn">задачи выходят за сроки</span>` : "") +
+    (od ? `<span class="od">просрочена на ${od} ${plural(od, "день", "дня", "дней")}</span>` : "") + `</div>`;
+}
+// Высота шапки фазы при данной ширине — по настоящему тексту
+function headHeight(it, w) {
+  const m = $("#measure");
+  const d = document.createElement("div");
+  d.className = "frame";
+  d.style.cssText = `position:static;width:${w}px`;
+  d.innerHTML = headHtml(it);
+  m.appendChild(d);
+  const h = d.firstChild.offsetHeight;
+  d.remove();
+  return h + 6;
+}
+
+function frameEl(it, b) {
+  const f = document.createElement("div");
+  f.className = "frame" + (S.sel === it.id ? " sel" : "") + (overdueDays(it) ? " overdue" : "");
+  f.dataset.id = it.id;
+  Object.assign(f.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
+  f.style.setProperty("--tc", it.type.color || "#f5a836");
+  f.innerHTML = headHtml(it);
+  f.querySelector(".frame-head").addEventListener("click", e => { e.stopPropagation(); if (!dragJustEnded()) select(it.id); });
+  return f;
+}
+
+function cardEl(it, b) {
+  const c = document.createElement("div");
+  const od = overdueDays(it);
+  c.className = "wp" + (S.sel === it.id ? " sel" : "") + (it.status.closed ? " closed" : "") +
+    (it.milestone ? " milestone" : "") + (od ? " overdue" : "") + (S.clip === it.id ? " copied" : "") + (it.draft ? " draft" : "");
+  c.dataset.id = it.id;
+  Object.assign(c.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px" });
+  if (b.h) c.style.height = b.h + "px";
+  c.style.setProperty("--tc", it.type.color || "#888");
+  const who = (label, list) => list.length
+    ? `<span class="who">${label} ${list.map(p => avatarHtml(p.href, p.name, 16) + esc(shortName(p.name))).join(", ")}</span>` : "";
+  const ppl = who("Исп:", it.assignees) + who("Пров:", it.reviewers);
+  c.innerHTML =
+    `<div class="wp-top"><span>${it.draft ? "новая" : "#" + it.id} · ${esc(it.type.name)}</span><span class="grow"></span>` +
+      `<span class="pill" style="--sc:${esc(it.status.color || "")}">${esc(it.status.name)}</span></div>` +
+    `<div class="wp-subj">${esc(it.subject)}</div>` +
+    `<div class="wp-dates">${esc(datesText(it))}${od ? ` <span class="od">· просрочена ${od} ${plural(od, "день", "дня", "дней")}</span>` : ""}</div>` +
+    `<div class="wp-ppl">${ppl || '<span class="muted">исполнитель не назначен</span>'}</div>`;
+  c.title = it.subject + "\nПотяните, чтобы переставить";
+  c.addEventListener("click", e => { e.stopPropagation(); if (!dragJustEnded()) select(it.id); });
+  return c;
+}
+
+const REL_TEXT = {
+  order: (a, b) => `Сначала «${a}», потом «${b}»: «${b}» начнётся только после окончания «${a}». Сдвинется «${a}» — сдвинется и «${b}».`,
+  block: (a, b) => `Сначала закрыть «${a}», потом можно закрыть «${b}». На сроки не влияет.`,
+  relates: (a, b) => `«${a}» и «${b}» просто связаны, для справки. Ни на что не влияет.`,
+  other: (a, b, l) => `«${a}» ${l} «${b}» (для справки, ни на что не влияет).`,
+};
+const END_LABELS = { order: ["сначала", "потом"], block: ["закрыть первой", "закрыть после"] };
+
+// Стороны стыка: сверху/снизу или вбок — смотря как стоят плитки.
+function sides(a, b) {
+  if (b.y + b.h <= a.y) return ["top", "bottom", "v"];      // цель выше
+  if (b.y >= a.y + a.h) return ["bottom", "top", "v"];      // цель ниже
+  if (b.x >= a.x + a.w) return ["right", "left", "h"];
+  return ["left", "right", "h"];
+}
+// Если из одной стороны плитки выходит несколько стрелок, разносим их по ширине (высоте),
+// чтобы концы и подписи не накладывались. Порядок — по положению другого конца.
+function computePorts(rels) {
+  const groups = new Map(), ends = [];
+  rels.forEach((r, i) => {
+    const a = S.boxes.get(r.src), b = S.boxes.get(r.dst);
+    if (!a || !b) return;
+    const [sa, sb, dir] = sides(a, b);
+    ends[i] = { dir, a, b, sa, sb };
+    for (const [box, side, other, key] of [[a, sa, b, "s"], [b, sb, a, "e"]]) {
+      const g = box === a ? r.src + side : r.dst + side;
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push({ i, box, side, other, key });
+    }
+  });
+  for (const list of groups.values()) {
+    const vert = list[0].side === "top" || list[0].side === "bottom";
+    list.sort((p, q) => vert ? (p.other.x + p.other.w / 2) - (q.other.x + q.other.w / 2)
+                             : (p.other.y + p.other.h / 2) - (q.other.y + q.other.h / 2));
+    list.forEach((p, k) => {
+      const f = (k + 1) / (list.length + 1), B = p.box;
+      let pt;
+      if (p.side === "top") pt = [B.x + B.w * f, B.y];
+      else if (p.side === "bottom") pt = [B.x + B.w * f, B.y + B.h];
+      else {
+        const h = Math.min(B.h, 70);
+        pt = [p.side === "right" ? B.x + B.w : B.x, B.y + h * f];
+      }
+      ends[p.i][p.key] = pt;
+    });
+  }
+  return ends;
+}
+
+function renderEdges() {
+  const svg = $("#edges");
+  const NS = "http://www.w3.org/2000/svg";
+  svg.innerHTML = `<defs>
+    <marker id="m-order" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10z" style="fill:#4291d0;stroke:none"/></marker>
+    <marker id="m-block" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10z" style="fill:#e0524f;stroke:none"/></marker></defs>`;
+  // fill/stroke заданы в style, а не атрибутами: правило «#edges path { fill: none }» иначе делало треугольник пустым
+  const ends = computePorts(S.rels);
+  S.rels.forEach((r, i) => {
+    if (!ends[i]) return;
+    const { s, e, dir } = ends[i];
+    let d;
+    if (dir === "v") {
+      const dy = Math.max(30, Math.abs(e[1] - s[1]) / 2) * (e[1] > s[1] ? 1 : -1);
+      d = `M${s[0]},${s[1]} C${s[0]},${s[1] + dy} ${e[0]},${e[1] - dy} ${e[0]},${e[1]}`;
+    } else {
+      const dx = Math.max(30, Math.abs(e[0] - s[0]) / 2) * (e[0] > s[0] ? 1 : -1);
+      d = `M${s[0]},${s[1]} C${s[0] + dx},${s[1]} ${e[0] - dx},${e[1]} ${e[0]},${e[1]}`;
+    }
+    // Подписи и подсветка — только у стрелки, на которую нажали, или у стрелок выделенной задачи
+    const picked = S.selRel === r.id;
+    const involved = picked || (S.sel && (r.src === S.sel || r.dst === S.sel));
+    const state = (S.sel || S.selRel != null) ? (involved ? " hl" : " dim") : "";
+    const p = document.createElementNS(NS, "path");
+    p.setAttribute("d", d);
+    p.setAttribute("class", r.kind + state);
+    if (r.kind === "order" || r.kind === "block") p.setAttribute("marker-end", `url(#m-${r.kind})`);
+    svg.appendChild(p);
+    const hit = document.createElementNS(NS, "path");
+    hit.setAttribute("d", d);
+    hit.setAttribute("class", "hit");
+    const t = document.createElementNS(NS, "title");
+    t.textContent = REL_TEXT[r.kind](S.items.get(r.src).subject, S.items.get(r.dst).subject, r.label);
+    hit.appendChild(t);
+    hit.addEventListener("click", ev => {
+      ev.stopPropagation();
+      S.selRel = picked ? null : r.id;
+      renderEdges();
+      if (S.selRel != null) toast(t.textContent, false, 6000);
+    });
+    svg.appendChild(hit);
+    // Подписи у концов стрелки: что сначала, что потом
+    const labels = END_LABELS[r.kind] || (r.kind === "other" && r.label ? [null, r.label] : null);
+    if (labels && involved) {
+      // Подпись стоит рядом с концом линии, сбоку от неё, чтобы не лежать на плитке и на самой линии
+      const put = (txt, pt, atStart) => {
+        if (!txt) return;
+        const tx = document.createElementNS(NS, "text");
+        if (dir === "v") {
+          const down = (e[1] > s[1]) === atStart;     // линия у этого конца уходит вниз
+          tx.setAttribute("x", pt[0] + 5);
+          tx.setAttribute("y", pt[1] + (down ? 12 : -5));
+        } else {
+          const right = (e[0] > s[0]) === atStart;
+          tx.setAttribute("x", pt[0] + (right ? 5 : -5));
+          tx.setAttribute("y", pt[1] - 5);
+          tx.setAttribute("text-anchor", right ? "start" : "end");
+        }
+        // Свой класс, без классов линии: иначе подпись получала синюю обводку линии и не читалась
+        tx.setAttribute("class", "lbl lbl-" + r.kind);
+        tx.textContent = txt;
+        svg.appendChild(tx);
+      };
+      put(labels[0], s, true);
+      put(labels[1], e, false);
+    }
+  });
+}
+
+// ---------- масштаб и перемещение схемы ----------
+function applyZoom() {
+  const c = $("#canvas");
+  c.style.transform = `scale(${S.zoom})`;
+  $("#sizer").style.width = parseFloat(c.style.width) * S.zoom + "px";
+  $("#sizer").style.height = parseFloat(c.style.height) * S.zoom + "px";
+  $("#zoomVal").textContent = Math.round(S.zoom * 100) + "%";
+}
+// Масштаб вокруг точки (px, py) в окне схемы: она остаётся на месте под курсором.
+function setZoom(z, px, py) {
+  const w = $("#wrap");
+  if (px == null) { px = w.clientWidth / 2; py = w.clientHeight / 2; }
+  const cx = (w.scrollLeft + px) / S.zoom, cy = (w.scrollTop + py) / S.zoom;
+  S.zoom = Math.min(2.5, Math.max(0.2, z));
+  applyZoom();
+  w.scrollLeft = cx * S.zoom - px;
+  w.scrollTop = cy * S.zoom - py;
+}
+function zoomFit() {
+  const c = $("#canvas"), w = $("#wrap");
+  setZoom(Math.min(1, (w.clientWidth - 10) / parseFloat(c.style.width), (w.clientHeight - 10) / parseFloat(c.style.height)));
+  w.scrollTo(0, 0);
+}
+$("#zoomIn").onclick = $("#zIn2").onclick = () => setZoom(S.zoom * 1.2);
+$("#zoomOut").onclick = $("#zOut2").onclick = () => setZoom(S.zoom / 1.2);
+$("#zoomFit").onclick = $("#zFit2").onclick = zoomFit;
+// Колесо — обычная прокрутка (Shift+колесо — вбок); Ctrl+колесо — масштаб относительно курсора.
+// preventDefault нужен, иначе Ctrl+колесо увеличит всю страницу вместо схемы.
+$("#wrap").addEventListener("wheel", e => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  const r = $("#wrap").getBoundingClientRect();
+  setZoom(S.zoom * Math.pow(1.0015, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+
+// Зажатое колесо (средняя кнопка): мышь вперёд — приблизить, назад — отдалить. Центр — точка нажатия.
+let zoomDrag = null;
+$("#wrap").addEventListener("mousedown", e => {
+  if (e.button !== 1) return;
+  e.preventDefault();   // без этого Windows включит автопрокрутку со значком-стрелками
+  const r = $("#wrap").getBoundingClientRect();
+  zoomDrag = { y: e.clientY, z: S.zoom, px: e.clientX - r.left, py: e.clientY - r.top };
+  $("#wrap").classList.add("zooming");
+});
+document.addEventListener("mousemove", e => {
+  if (!zoomDrag) return;
+  setZoom(zoomDrag.z * Math.pow(1.006, zoomDrag.y - e.clientY), zoomDrag.px, zoomDrag.py);
+});
+document.addEventListener("mouseup", e => {
+  if (e.button !== 1 || !zoomDrag) return;
+  zoomDrag = null;
+  $("#wrap").classList.remove("zooming");
+});
+$("#wrap").addEventListener("auxclick", e => { if (e.button === 1) e.preventDefault(); });
+
+// Перетаскивание пустого места — сдвиг схемы; перетаскивание плитки или заголовка фазы — смена порядка.
+let pan = null, drag = null, dragEndedAt = 0;
+const dragJustEnded = () => Date.now() - dragEndedAt < 250;
+$("#wrap").addEventListener("mousedown", e => {
+  if (e.button !== 0 || e.target.closest("path.hit")) return;
+  const handle = e.target.closest(".wp, .frame-head");
+  if (handle) {
+    const el = handle.classList.contains("wp") ? handle : handle.parentElement;
+    drag = { id: +el.dataset.id, el, x: e.clientX, y: e.clientY, started: false, target: null };
+    e.preventDefault();
+    return;
+  }
+  const w = $("#wrap");
+  pan = { x: e.clientX, y: e.clientY, sl: w.scrollLeft, st: w.scrollTop, moved: false };
+  e.preventDefault();
+});
+document.addEventListener("mousemove", e => {
+  if (pan) {
+    const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
+    if (Math.abs(dx) + Math.abs(dy) > 4) { pan.moved = true; $("#wrap").classList.add("panning"); }
+    $("#wrap").scrollLeft = pan.sl - dx;
+    $("#wrap").scrollTop = pan.st - dy;
+  }
+  if (drag) dragMove(e);
+});
+document.addEventListener("mouseup", e => {
+  if (pan) {
+    $("#wrap").classList.remove("panning");
+    if (pan.moved) dragEndedAt = Date.now();
+    pan = null;
+  }
+  if (drag) dragEnd(e);
+});
+$("#wrap").addEventListener("click", () => { if (!dragJustEnded()) select(null); });
+
+function parentKey(id) { const it = S.items.get(id); return it.parent && S.items.has(it.parent) ? it.parent : 0; }
+// Живая перестановка: пока плитку тянут, соседи разъезжаются и освобождают ей место.
+// Сосед определяется по положению курсора на холсте (по S.boxes), а не по элементу под курсором,
+// потому что элементы сами двигаются.
+function canvasPoint(e) {
+  const r = $("#canvas").getBoundingClientRect();
+  return [(e.clientX - r.left) / S.zoom, (e.clientY - r.top) / S.zoom];
+}
+function siblingAt(e) {
+  const [x, y] = canvasPoint(e);
+  for (const id of visKids(parentKey(drag.id))) {
+    const b = S.boxes.get(id);
+    if (b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return id;
+  }
+  return null;
+}
+// Переложить уже нарисованные плитки и рамки по новому порядку, с плавным переездом
+function moveTiles() {
+  layoutAll();
+  document.querySelectorAll("#canvas .wp, #canvas .frame").forEach(el => {
+    const b = S.boxes.get(+el.dataset.id);
+    if (!b) return;
+    el.style.left = b.x + "px"; el.style.top = b.y + "px";
+    el.style.width = b.w + "px"; el.style.height = b.h + "px";
+  });
+  clearTimeout(moveTiles.t);
+  $("#edges").style.opacity = ".15";
+  moveTiles.t = setTimeout(() => { renderEdges(); if (!drag) $("#edges").style.opacity = ""; }, 230);
+}
+function dragMove(e) {
+  if (!drag.started) {
+    if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
+    drag.started = true;
+    drag.pk = parentKey(drag.id);
+    drag.before = visKids(drag.pk).join();
+    drag.el.classList.add("drag-src");
+    $("#canvas").classList.add("dragging");
+    $("#edges").style.opacity = ".15";
+    const g = document.createElement("div");
+    g.id = "ghost";
+    g.textContent = S.items.get(drag.id).subject;
+    document.body.appendChild(g);
+  }
+  const g = $("#ghost");
+  g.style.left = e.clientX + 12 + "px";
+  g.style.top = e.clientY + 8 + "px";
+  let t = siblingAt(e);
+  // Обычная плитка над фазой-соседкой уходит внутрь неё, а не меняется с ней местами;
+  // фаза над фазой — меняются местами
+  if (t && S.boxes.get(t)?.frame && !S.boxes.get(drag.id)?.frame) t = null;
+  // Над чужой фазой (не над соседом) — задача переедет в неё: подсвечиваем фазу
+  setInto(t ? null : frameAt(e));
+  // После переезда сосед может всё ещё оказаться под курсором (разные размеры) — не меняем обратно,
+  // пока курсор не уйдёт с него
+  if (!t || t === drag.id) { drag.last = null; return; }
+  if (t === drag.last) return;
+  const ids = visKids(drag.pk);
+  const from = ids.indexOf(drag.id), to = ids.indexOf(t);
+  ids.splice(from, 1);
+  ids.splice(to, 0, drag.id);
+  S.order[drag.pk] = ids;
+  drag.last = t;
+  moveTiles();
+}
+// Самая вложенная фаза под курсором, куда можно перенести перетаскиваемое (не она сама, не её потомок, не текущий родитель)
+function frameAt(e) {
+  const [x, y] = canvasPoint(e);
+  const own = descendants(drag.id);
+  let best = null, area = Infinity;
+  for (const [id, b] of S.boxes) {
+    if (!b.frame || id === drag.id || own.has(id) || id === drag.pk || S.items.get(id)?.draft) continue;
+    if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h && b.w * b.h < area) { best = id; area = b.w * b.h; }
+  }
+  return best;
+}
+function setInto(id) {
+  if (drag.into === id) return;
+  document.querySelectorAll(".frame.drop-into").forEach(n => n.classList.remove("drop-into"));
+  drag.into = id;
+  if (id) document.querySelector(`.frame[data-id="${id}"]`)?.classList.add("drop-into");
+  $("#ghost").textContent = S.items.get(drag.id).subject + (id ? ` → в «${S.items.get(id).subject}»` : "");
+}
+function dragEnd() {
+  const d = drag;
+  drag = null;
+  $("#ghost")?.remove();
+  d.el.classList.remove("drag-src");
+  $("#canvas").classList.remove("dragging");
+  document.querySelectorAll(".frame.drop-into").forEach(n => n.classList.remove("drop-into"));
+  if (!d.started) return;
+  dragEndedAt = Date.now();
+  if (d.into) { $("#edges").style.opacity = ""; askMove(d.id, d.into); return; }
+  const ids = visKids(d.pk);
+  if (ids.join() === d.before) { $("#edges").style.opacity = ""; return; }
+  const before = d.before.split(",").map(Number), pk = d.pk;
+  saveOrder(pk, ids);
+  pushHistory({ local: true, label: "порядок плиток",
+                undoLocal: () => saveOrder(pk, before), redoLocal: () => saveOrder(pk, ids.slice()) });
+  setTimeout(render, 240);   // дать плиткам доехать, потом перерисовать список и стрелки
+  toast("Порядок сохранён (только в LazyOP на этом компьютере, в OpenProject ничего не меняется)");
+}
+$("#resetOrder").onclick = () => {
+  S.order = {};
+  localStorage.removeItem("lazyop.order." + projectSel.value);
+  render();
+};
+
+// ---------- ширина боковых панелей ----------
+function restoreWidths() {
+  const w = $("#work");
+  for (const k of ["lw", "rw"]) {
+    const v = localStorage.getItem("lazyop.board." + k);
+    if (v) w.style.setProperty("--" + k, v + "px");
+  }
+}
+document.querySelectorAll(".split").forEach(sp => {
+  sp.addEventListener("mousedown", e => {
+    e.preventDefault();
+    sp.classList.add("on");
+    const work = $("#work").getBoundingClientRect();
+    const key = sp.dataset.side === "left" ? "lw" : "rw";
+    const move = ev => {
+      const v = key === "lw" ? ev.clientX - work.left : work.right - ev.clientX;
+      const px = Math.round(Math.min(Math.max(v, 150), Math.min(700, work.width - 300)));
+      $("#work").style.setProperty("--" + key, px + "px");
+      localStorage.setItem("lazyop.board." + key, px);
+    };
+    const up = () => {
+      sp.classList.remove("on");
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", up);
+      if (S.items.size) renderGraph();
+    };
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", up);
+  });
+});
+
+// ---------- выделение ----------
+function select(id, scroll) {
+  S.sel = id;
+  S.selRel = null;
+  S.pending = null;
+  render();
+  if (id && scroll) scrollToItem(id);
+}
+function scrollToItem(id) {
+  const b = S.boxes.get(id), w = $("#wrap");
+  if (!b) return;
+  w.scrollTo({ left: b.x * S.zoom - w.clientWidth / 2 + b.w * S.zoom / 2,
+               top: b.y * S.zoom - w.clientHeight / 3, behavior: "smooth" });
+}
+
+// ---------- панель подробностей ----------
+function relLines(id) {
+  const out = [];
+  for (const r of S.rels) {
+    if (r.src !== id && r.dst !== id) continue;
+    const meSrc = r.src === id;
+    const otherId = meSrc ? r.dst : r.src;
+    const otherTitle = meSrc ? r.dstTitle : r.srcTitle;
+    const o = `<span class="lnk" data-go="${otherId}">#${otherId} ${esc(S.items.get(otherId)?.subject || otherTitle)}</span>`;
+    let text, ico = "·";
+    if (r.kind === "order") { ico = meSrc ? "→" : "←"; text = meSrc ? `После неё начнётся ${o}` : `Начнётся после ${o}`; }
+    else if (r.kind === "block") { ico = "■"; text = meSrc ? `Её надо закрыть раньше, чем ${o}` : `Закрыть можно только после ${o}`; }
+    else if (r.kind === "relates") text = `Связана с ${o}`;
+    else text = (meSrc ? `${esc(r.label)}: ` : `${esc(r.label)} (обратно): `) + o;
+    out.push(`<div class="rel ${r.kind}"><span class="ico">${ico}</span><span>${text}</span></div>`);
+  }
+  return out.join("") || '<div class="muted">Связей нет.</div>';
+}
+
+function renderPanel() {
+  const panel = $("#panel");
+  const notice = S.notice ? `<div class="confirm"><b>${esc(S.notice.title)}</b>${S.notice.lines.map(l => `<div class="explain">${esc(l)}</div>`).join("")}</div>` : "";
+  if (!S.sel) {
+    panel.innerHTML = notice + `<div class="muted" style="margin-top:10px">Нажмите на задачу в списке или на схеме, чтобы увидеть подробности.<br><br>
+      <b>Правая кнопка мыши</b> — меню: создать фазу, задачу, точку, мероприятие; копировать, вырезать, удалить.<br>
+      <b>Перетащите плитку на другую фазу</b> — задача переедет в неё (номер сохранится).<br>
+      <b>Delete</b> — удалить выделенную, <b>Ctrl+X</b> / <b>Ctrl+V</b> — перенести.<br>
+      <b>Нажмите на стрелку</b> — появятся подписи «сначала / потом» и пояснение.<br>
+      <b>Колесо мыши</b> — прокрутка (с Shift — вбок), <b>Ctrl+колесо</b> или <b>зажатое колесо и мышь вперёд/назад</b> — масштаб, <b>перетаскивание пустого места</b> — сдвинуть схему.<br>
+      <b>Перетаскивание плитки или заголовка фазы</b> — поменять порядок.<br>
+      <b>Ctrl+C</b> — скопировать выделенную задачу, <b>Ctrl+V</b> — вставить копию в выделенную фазу.</div>` +
+      (S.clip ? `<p class="explain">В буфере: #${S.clip} ${esc(S.items.get(S.clip)?.subject)}</p>` : "");
+    bindPanel();
+    return;
+  }
+  const it = S.items.get(S.sel);
+  if (it.draft) return renderDraftPanel(it);
+  const od = overdueDays(it);
+  const kids = (S.children.get(it.id) || []).map(i => S.items.get(i));
+  const parent = it.parent && S.items.get(it.parent);
+  const cont = isContainer(it);
+  let len = "";
+  if (!it.milestone && it.start && it.due) {
+    const n = daysDiff(it.start, it.due) + 1;
+    len = ` · ${n} ${plural(n, "день", "дня", "дней")}`;
+  }
+  const mode = it.manual
+    ? `<div class="explain">Режим: <b>даты задаёте вы</b>.${cont ? " Задачи внутри не двигают даты этой фазы." : ""}</div>`
+    : `<div class="explain">Режим: <b>даты по задачам</b> — OpenProject сам растягивает сроки от первой до последней задачи внутри (или ставит после предшественника). Поэтому они «прыгают», когда меняются задачи.</div>` +
+      `<div class="btns"><button data-act="pin">Закрепить даты (ручной режим)</button></div>`;
+  let pend = "";
+  if (S.pending) {
+    pend = `<div class="confirm"><b>${esc(S.pending.title)}</b><div class="explain">${S.pending.html}</div>` +
+      `<div class="btns"><button class="primary" data-act="save">Сохранить в OpenProject</button><button data-act="cancel">Отмена</button></div></div>`;
+  }
+  // Сами имена — кнопка-шторка: клик открывает список с галочками
+  const peopleBlock = (list, act) => `<button class="pchoose" data-act="${act}" title="Нажмите, чтобы выбрать">` +
+    (list.length ? list.map(personChip).join("") : '<span class="muted">никого</span>') + `<span class="arr">▾</span></button>`;
+  panel.innerHTML = notice +
+    `<div class="line"><span class="tag" style="background:${esc(it.type.color || "")};color:#fff">${esc(it.type.name)}</span> ` +
+      `<a href="${esc(it.url)}" target="_blank">#${it.id} открыть в OpenProject ↗</a></div>` +
+    `<h2>${esc(it.subject)}</h2>` +
+    `<div class="pickrow">` +
+      `<button class="pick" data-act="status" title="Сменить статус"><span class="lbl">Статус</span>` +
+        `<span class="pill" style="--sc:${esc(it.status.color || "")}">${esc(it.status.name)}</span> ▾</button>` +
+      `<button class="pick" data-act="priority" title="Сменить приоритет"><span class="lbl">Приоритет</span>` +
+        `<b>${esc(it.priority || "—")}</b> ▾</button>` +
+      (it.percentDone != null ? `<span class="muted">готово ${it.percentDone}%</span>` : "") + `</div>` +
+    `<h4>Сроки</h4><div class="line">${esc(datesText(it))}${len}</div>` +
+    (od ? `<div class="line od">Просрочена на ${od} ${plural(od, "день", "дня", "дней")}</div>` : "") +
+    mode +
+    `<div class="btns"><button data-act="dates">Изменить сроки</button></div>` +
+    pend +
+    `<h4>Люди</h4>` +
+    `<div class="explain">${esc(S.fields.assignee)}</div>${peopleBlock(it.assignees, "assignees")}` +
+    `<div class="explain">${esc(S.fields.reviewer)}</div>${peopleBlock(it.reviewers, "reviewers")}` +
+    `<h4>Где находится</h4>` +
+    `<div class="line">${parent ? `Внутри: <span class="lnk" data-go="${parent.id}">${esc(parent.subject)}</span>` : "На верхнем уровне проекта"}</div>` +
+    (kids.length ? `<div class="line">Внутри неё: ${kids.map(k => `<span class="lnk" data-go="${k.id}">${esc(k.subject)}</span>`).join(", ")}</div>` : "") +
+    `<h4>Связи</h4>${relLines(it.id)}` +
+    (it.description ? `<h4>Описание</h4><div class="desc">${esc(it.description)}</div>` : "") +
+    (S.clip ? `<p class="explain">В буфере: #${S.clip} ${esc(S.items.get(S.clip)?.subject)} — Ctrl+V вставит копию.</p>` : "");
+  bindPanel();
+}
+
+function bindPanel() {
+  const panel = $("#panel");
+  panel.querySelectorAll("[data-go]").forEach(e => e.addEventListener("click", () => select(+e.dataset.go, true)));
+  panel.querySelectorAll("[data-act]").forEach(b => b.addEventListener("click", () => ACTIONS[b.dataset.act](b)));
+}
+
+const ACTIONS = {
+  dates(btn) {
+    const it = S.items.get(S.sel);
+    let manualBox = null;
+    if (!it.manual) {
+      manualBox = document.createElement("label");
+      manualBox.className = "explain";
+      manualBox.style.display = "flex"; manualBox.style.gap = "6px";
+      manualBox.innerHTML = `<input type="checkbox" checked> Закрепить эти даты (ручной режим) — иначе OpenProject может пересчитать их по задачам`;
+    }
+    DatePicker.open({
+      anchor: btn, start: it.start, due: it.due, single: it.milestone,
+      title: `Сроки: ${it.subject}`, extra: manualBox,
+      onApply: (start, due) => {
+        const manual = manualBox ? manualBox.querySelector("input").checked : null;
+        if (start === it.start && due === it.due && !manual) return;
+        S.pending = {
+          title: "Изменить сроки?",
+          html: `Было: ${esc(datesText(it))}<br>Станет: <b>${esc(datesText({ ...it, start, due }))}</b>` +
+                (manual ? "<br>Режим: даты задаёте вы" : "") +
+                "<br>Связанные задачи и фаза могут сдвинуться — после сохранения покажу, что изменилось.",
+          send: () => api("/api/set_dates", { project: projectSel.value, id: it.id, lockVersion: it.lockVersion,
+                                               milestone: it.milestone, start, due, manual }),
+          hist: { kind: "dates", id: it.id, label: `сроки «${it.subject}»`,
+                  before: { start: it.start, due: it.due, manual: it.manual },
+                  after: { start, due, manual: manual == null ? it.manual : manual } },
+        };
+        renderPanel();
+      },
+    });
+  },
+  pin() {
+    const it = S.items.get(S.sel);
+    S.pending = {
+      title: "Закрепить даты?",
+      html: `Даты останутся ${esc(datesText(it))}, и задачи внутри больше не будут их двигать.`,
+      send: () => api("/api/set_dates", { project: projectSel.value, id: it.id, lockVersion: it.lockVersion,
+                                           milestone: it.milestone, start: it.start, due: it.due, manual: true }),
+      hist: { kind: "dates", id: it.id, label: `закрепление дат «${it.subject}»`,
+              before: { start: it.start, due: it.due, manual: false }, after: { start: it.start, due: it.due, manual: true } },
+    };
+    renderPanel();
+  },
+  async status(btn) {
+    const it = S.items.get(S.sel);
+    let opt;
+    try { opt = await api("/api/options", { id: it.id, lockVersion: it.lockVersion }); }
+    catch (e) { return toast("Не удалось получить статусы: " + e.message, true, 8000); }
+    choicePopover(btn, {
+      title: "Статус",
+      note: opt.exact ? "Только статусы, в которые OpenProject разрешает перевести эту задачу."
+                      : "OpenProject не сообщил допустимые статусы — показаны все, некоторые сервер может отклонить.",
+      items: opt.statuses.map(s => ({ id: s.id, html: `<span class="pill" style="--sc:${esc(s.color || "")}">${esc(s.name)}</span>` +
+        (s.closed ? ' <span class="muted">закрывает задачу</span>' : "") })),
+      current: it.status.id,
+      onPick: id => {
+        const s = opt.statuses.find(x => x.id === id);
+        askField(it, "Сменить статус?", it.status.name, s.name, { status: id });
+      },
+    });
+  },
+  async priority(btn) {
+    const it = S.items.get(S.sel);
+    const list = S.meta.priorities || [];
+    const cur = list.find(p => p.name === it.priority);
+    choicePopover(btn, {
+      title: "Приоритет",
+      items: list.map(p => ({ id: p.id, html: esc(p.name) + (p.isDefault ? ' <span class="muted">по умолчанию</span>' : "") })),
+      current: cur && cur.id,
+      onPick: id => askField(it, "Сменить приоритет?", it.priority || "—", list.find(p => p.id === id).name, { priority: id }),
+    });
+  },
+  assignees(btn) { editPeople(btn, "assignee", "assignees"); },
+  reviewers(btn) { editPeople(btn, "reviewer", "reviewers"); },
+  async save(btn) {
+    const p = S.pending;
+    btn.disabled = true;
+    try {
+      await p.send();
+      S.pending = null;
+      if (p.hist) pushHistory(p.hist);
+      toast("Сохранено в OpenProject");
+      await load({ except: S.sel });
+    } catch (e) {
+      btn.disabled = false;
+      toast("Не сохранено: " + e.message + (/lock|conflict|409|meantime/i.test(e.message) ? ". Задачу изменили в OpenProject — нажмите «Обновить»." : ""), true, 9000);
+    }
+  },
+  cancel() { S.pending = null; renderPanel(); },
+  copy() { copySel(); },
+  paste() { pasteSel(); },
+};
+
+function askField(it, title, was, will, fields) {
+  if (was === will) return;
+  S.pending = {
+    title,
+    html: `Было: ${esc(was)}<br>Станет: <b>${esc(will)}</b>`,
+    send: () => api("/api/set_fields", { project: projectSel.value, id: it.id, lockVersion: it.lockVersion, ...fields }),
+    hist: { kind: "fields", id: it.id, label: `${fields.status ? "статус" : "приоритет"} «${it.subject}»`, after: fields,
+            before: fields.status ? { status: it.status.id }
+                                  : { priority: (S.meta.priorities || []).find(p => p.name === it.priority)?.id } },
+  };
+  renderPanel();
+}
+
+// Шторка с одним выбором (статус, приоритет): список под кнопкой, клик по строке — выбор
+function choicePopover(anchor, { title, note, items, current, onPick }) {
+  document.querySelector(".pp")?.remove();
+  const box = document.createElement("div");
+  box.className = "pp";
+  box.innerHTML = `<div class="pp-title">${esc(title)}</div>` + (note ? `<div class="explain">${esc(note)}</div>` : "") +
+    `<div class="pp-list"></div>`;
+  const list = box.querySelector(".pp-list");
+  for (const x of items) {
+    const l = document.createElement("label");
+    l.className = x.id === current ? "on" : "";
+    l.innerHTML = `<input type="radio" name="ch" ${x.id === current ? "checked" : ""}>${x.html}`;
+    l.onclick = e => { e.preventDefault(); finish(); if (x.id !== current) onPick(x.id); };
+    list.appendChild(l);
+  }
+  document.body.appendChild(box);
+  const r = anchor.getBoundingClientRect();
+  box.style.left = Math.min(r.left, innerWidth - box.offsetWidth - 8) + "px";
+  box.style.top = (r.bottom + box.offsetHeight + 6 < innerHeight ? r.bottom + 4 : Math.max(8, r.top - box.offsetHeight - 4)) + "px";
+  const finish = () => {
+    box.remove();
+    document.removeEventListener("mousedown", outside, true);
+    document.removeEventListener("keydown", key, true);
+  };
+  const outside = e => { if (!box.contains(e.target)) finish(); };
+  const key = e => { if (e.key === "Escape") { e.stopPropagation(); finish(); } };
+  setTimeout(() => { document.addEventListener("mousedown", outside, true); document.addEventListener("keydown", key, true); });
+}
+
+function editPeople(btn, fieldKey, listKey) {
+  const it = S.items.get(S.sel);
+  peoplePopover(btn, {
+    title: S.fields[fieldKey], multi: S.meta.fields[fieldKey].multi,
+    selected: it[listKey].map(p => p.href),
+    onDone: hrefs => {
+      const before = it[listKey].map(p => p.href).sort().join();
+      if (hrefs.slice().sort().join() === before) return;
+      S.pending = {
+        title: `Изменить: ${S.fields[fieldKey]}?`,
+        html: `Было: ${esc(names(it[listKey])) || "никого"}<br>Станет: <b>${esc(hrefNames(hrefs)) || "никого"}</b>`,
+        send: () => api("/api/set_people", { project: projectSel.value, id: it.id, lockVersion: it.lockVersion, [listKey]: hrefs }),
+        hist: { kind: "people", id: it.id, label: `${S.fields[fieldKey].toLowerCase()} «${it.subject}»`,
+                before: { [listKey]: it[listKey].map(p => p.href) }, after: { [listKey]: hrefs } },
+      };
+      renderPanel();
+    },
+  });
+}
+
+// ---------- люди проекта ----------
+const userHref = u => `/api/v3/${u.kind === "Group" ? "groups" : "users"}/${u.id}`;
+function allPeople() {
+  const all = new Map(S.meta.users.map(u => [userHref(u), u.name + (u.kind === "Group" ? " (группа)" : "")]));
+  for (const it of S.items.values()) for (const p of [...it.assignees, ...it.reviewers]) if (!all.has(p.href)) all.set(p.href, p.name);
+  return all;
+}
+const hrefNames = hrefs => { const all = allPeople(); return hrefs.map(h => all.get(h) || h).join(", "); };
+
+// То же сравнение с транслитом, что в быстром вводе: имена на сервере латиницей
+const TR = {а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"e",ж:"zh",з:"z",и:"i",й:"y",к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",
+  р:"r",с:"s",т:"t",у:"u",ф:"f",х:"kh",ц:"ts",ч:"ch",ш:"sh",щ:"shch",ъ:"",ы:"y",ь:"",э:"e",ю:"yu",я:"ya"};
+function skeleton(s) {
+  s = [...s.toLowerCase()].map(c => TR[c] ?? c).join("");
+  for (const [a, b] of [["kh","h"],["ts","c"],["x","ks"],["j","y"],["y","i"],["ii","i"]]) s = s.split(a).join(b);
+  return s;
+}
+function matchName(name, q) {
+  if (!q) return true;
+  if (name.toLowerCase().includes(q.toLowerCase())) return true;
+  const sq = skeleton(q);
+  return skeleton(name).split(/\s+/).some(p => p.startsWith(sq));
+}
+
+// Выпадающий список людей под кнопкой: галочки, аватарки, поиск. Только участники выбранного проекта.
+function peoplePopover(anchor, { title, multi, selected, onDone }) {
+  document.querySelector(".pp")?.remove();
+  const chosen = new Set(selected);
+  const known = allPeople();
+  const users = S.meta.users.map(u => ({ href: userHref(u), name: u.name + (u.kind === "Group" ? " (группа)" : "") }));
+  // Уже стоящие в задаче, но не состоящие в проекте — тоже показываем, чтобы их можно было снять
+  for (const h of selected) if (!users.some(u => u.href === h)) users.push({ href: h, name: (known.get(h) || h) + " (не в проекте)" });
+  users.sort((a, b) => a.name.localeCompare(b.name));
+
+  const box = document.createElement("div");
+  box.className = "pp";
+  const projName = projectSel.selectedOptions[0]?.textContent || "";
+  box.innerHTML = `<div class="pp-title">${esc(title)}</div>` +
+    `<div class="explain">${multi ? "Отметьте галочками нужных людей." : "Выберите одного человека."} Только участники проекта «${esc(projName)}».</div>` +
+    (S.meta.usersNote ? `<div class="explain" style="color:var(--od, #e5484d)">${esc(S.meta.usersNote)}</div>` : "") +
+    `<input type="text" placeholder="Поиск: фамилия, можно по-русски">` +
+    `<div class="pp-list"></div>` +
+    `<div class="pp-foot"><span class="cnt"></span><span><button data-x>Отмена</button> <button class="primary" data-ok>Готово</button></span></div>`;
+  document.body.appendChild(box);
+  const list = box.querySelector(".pp-list"), search = box.querySelector("input");
+  const count = () => { box.querySelector(".cnt").textContent = `выбрано: ${chosen.size}`; };
+  const draw = () => {
+    list.innerHTML = "";
+    for (const u of users.filter(u => matchName(u.name, search.value.trim()))) {
+      const l = document.createElement("label");
+      l.className = chosen.has(u.href) ? "on" : "";
+      l.innerHTML = `<input type="checkbox" ${chosen.has(u.href) ? "checked" : ""}>${avatarHtml(u.href, u.name, 26)}<span>${esc(u.name)}</span>`;
+      l.querySelector("input").onchange = e => {
+        if (!multi) chosen.clear();
+        if (e.target.checked) chosen.add(u.href); else chosen.delete(u.href);
+        if (!multi) draw(); else { l.className = e.target.checked ? "on" : ""; count(); }
+        count();
+      };
+      list.appendChild(l);
+    }
+    count();
+  };
+  search.oninput = draw;
+  draw();
+  // под кнопкой, не вылезая за экран
+  const r = anchor.getBoundingClientRect();
+  box.style.left = Math.min(r.left, innerWidth - box.offsetWidth - 8) + "px";
+  box.style.top = (r.bottom + box.offsetHeight + 6 < innerHeight ? r.bottom + 4 : Math.max(8, r.top - box.offsetHeight - 4)) + "px";
+  search.focus();
+
+  const finish = ok => {
+    box.remove();
+    document.removeEventListener("mousedown", outside, true);
+    document.removeEventListener("keydown", key, true);
+    if (ok) onDone([...chosen]);
+  };
+  const outside = e => { if (!box.contains(e.target)) finish(false); };
+  const key = e => {
+    if (e.key === "Escape") { e.stopPropagation(); finish(false); }
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+  };
+  setTimeout(() => { document.addEventListener("mousedown", outside, true); document.addEventListener("keydown", key, true); });
+  box.querySelector("[data-x]").onclick = () => finish(false);
+  box.querySelector("[data-ok]").onclick = () => finish(true);
+}
+
+// ---------- черновики ----------
+// Новая задача сначала живёт только в LazyOP (отрицательный id, пунктирная плитка).
+// В OpenProject она попадает по кнопке «Создать в OpenProject».
+S.drafts = new Map();
+let draftSeq = 0;
+function newDraft(type, parent) {
+  const id = --draftSeq;
+  const d = {
+    id, draft: true, subject: "Новая " + type.name.toLowerCase(), lockVersion: 0,
+    type: { id: type.id, name: type.name, color: type.color }, milestone: !!type.isMilestone,
+    status: { id: 0, name: "черновик", closed: false, color: "#ffd28a" },
+    start: null, due: null, manual: true, parent: parent || null,
+    assignees: [], reviewers: [], priority: (S.meta.priorities || []).find(p => p.isDefault)?.name || "",
+    priorityId: (S.meta.priorities || []).find(p => p.isDefault)?.id || null, percentDone: null, description: "", url: "",
+  };
+  S.drafts.set(id, d);
+  S.items.set(id, d);
+  pushHistory({ local: true, label: `черновик «${d.subject}»`,
+                undoLocal: () => removeDraft(id), redoLocal: () => restoreDraft(d) });
+  select(id, true);
+  setTimeout(() => { const i = $("#dSubject"); if (i) { i.focus({ preventScroll: true }); i.select(); } }, 200);
+}
+function removeDraft(id) {
+  S.drafts.delete(id);
+  S.items.delete(id);
+  if (S.sel === id) S.sel = null;
+}
+function restoreDraft(d) {
+  S.drafts.set(d.id, d);
+  S.items.set(d.id, d);
+}
+function dropDraft(id) {
+  const d = S.drafts.get(id);
+  removeDraft(id);
+  if (d) pushHistory({ local: true, label: `удаление черновика «${d.subject}»`,
+                       undoLocal: () => restoreDraft(d), redoLocal: () => removeDraft(id) });
+  render();
+}
+
+// ---------- отмена и повтор (Ctrl+Z / Ctrl+Y) ----------
+// Запись хранит «как было» и «как стало». Отмена отправляет в OpenProject прежние значения
+// (с текущим lockVersion: если задачу успели изменить другие, сервер откажет — так и скажем).
+// Удаление и создание копии в историю не попадают: удаление не вернуть, копию — только удалить.
+S.undo = []; S.redo = [];
+let histBusy = false;
+function pushHistory(h) {
+  S.undo.push(h);
+  if (S.undo.length > 50) S.undo.shift();
+  S.redo = [];
+  updateHistButtons();
+}
+function updateHistButtons() {
+  const u = $("#undoBtn"), r = $("#redoBtn");
+  if (!u) return;
+  u.disabled = !S.undo.length;
+  r.disabled = !S.redo.length;
+  u.title = S.undo.length ? `Отменить: ${S.undo.at(-1).label} (Ctrl+Z)` : "Отменять нечего";
+  r.title = S.redo.length ? `Повторить: ${S.redo.at(-1).label} (Ctrl+Y)` : "Повторять нечего";
+}
+function applyChange(h, vals) {
+  const it = S.items.get(h.id);
+  if (!it) throw new Error("задачи больше нет на схеме");
+  const base = { project: projectSel.value, id: h.id, lockVersion: it.lockVersion };
+  if (h.kind === "dates") return api("/api/set_dates", { ...base, milestone: it.milestone, ...vals });
+  if (h.kind === "people") return api("/api/set_people", { ...base, ...vals });
+  if (h.kind === "fields") return api("/api/set_fields", { ...base, ...vals });
+  if (h.kind === "parent") return api("/api/set_parent", { ...base, ...vals });
+  throw new Error("неизвестное действие");
+}
+async function stepHistory(back) {
+  if (histBusy) return;
+  const from = back ? S.undo : S.redo, to = back ? S.redo : S.undo;
+  const h = from.at(-1);
+  if (!h) return toast(back ? "Отменять нечего." : "Повторять нечего.");
+  histBusy = true;
+  try {
+    if (h.local) {
+      (back ? h.undoLocal : h.redoLocal)();
+      render();
+    } else {
+      S.pending = null;
+      await applyChange(h, back ? h.before : h.after);
+      S.sel = h.id;
+      await load({ except: h.id });
+    }
+    from.pop();
+    to.push(h);
+    toast((back ? "Отменено: " : "Повторено: ") + h.label);
+  } catch (e) {
+    toast((back ? "Не отменено: " : "Не повторено: ") + e.message +
+          (/lock|conflict|409|meantime/i.test(e.message) ? ". Задачу уже изменили в OpenProject — нажмите «Обновить»." : ""), true, 9000);
+  } finally {
+    histBusy = false;
+    updateHistButtons();
+  }
+}
+
+function renderDraftPanel(it) {
+  const parent = it.parent && S.items.get(it.parent);
+  const conts = [...S.items.values()].filter(c => !c.draft && isContainer(c)).sort((a, b) => a.subject.localeCompare(b.subject));
+  const chip = list => list.length ? list.map(personChip).join("") : '<span class="muted">никого</span>';
+  $("#panel").innerHTML =
+    `<div class="line"><span class="tag" style="background:${esc(it.type.color || "")};color:#fff">${esc(it.type.name)}</span> ` +
+      `<span class="pill" style="--sc:#ffd28a">черновик — ещё не в OpenProject</span></div>` +
+    `<h4>Название</h4><input type="text" id="dSubject" style="width:100%">` +
+    `<h4>Тип</h4><select id="dType" style="width:100%">${S.meta.types.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select>` +
+    `<h4>Где будет</h4><select id="dParent" style="width:100%"><option value="">— верхний уровень проекта —</option>` +
+      conts.map(c => `<option value="${c.id}">${esc(c.subject)} (#${c.id})</option>`).join("") + `</select>` +
+    `<div class="explain">Можно и перетащить плитку в нужную фазу.</div>` +
+    `<h4>Сроки</h4><div class="btns"><button id="dDates">${esc(datesText(it))} ▾</button></div>` +
+    `<h4>${esc(S.fields.assignee)}</h4><button class="pchoose" id="dAss">${chip(it.assignees)}<span class="arr">▾</span></button>` +
+    `<h4>${esc(S.fields.reviewer)}</h4><button class="pchoose" id="dRev">${chip(it.reviewers)}<span class="arr">▾</span></button>` +
+    `<h4>Приоритет</h4><select id="dPrio" style="width:100%">${(S.meta.priorities || []).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>` +
+    `<h4>Описание</h4><textarea id="dDesc" style="width:100%;min-height:90px"></textarea>` +
+    `<p class="explain">Номер задачи OpenProject присвоит сам при создании. Сроки — в ручном режиме.</p>` +
+    `<div class="btns"><button class="primary" id="dCreate">Создать в OpenProject</button><button id="dDrop">Удалить черновик</button></div>`;
+  $("#dSubject").value = it.subject;
+  $("#dType").value = it.type.id;
+  $("#dParent").value = it.parent || "";
+  $("#dPrio").value = it.priorityId || "";
+  $("#dDesc").value = it.description;
+  // Название меняем без перерисовки панели (чтобы не терять курсор), плитку — сразу
+  $("#dSubject").oninput = e => {
+    it.subject = e.target.value;
+    const c = document.querySelector(`.wp[data-id="${it.id}"] .wp-subj`);
+    if (c) c.textContent = it.subject;
+  };
+  $("#dSubject").onchange = () => render();
+  $("#dDesc").oninput = e => { it.description = e.target.value; };
+  $("#dType").onchange = e => {
+    const t = S.meta.types.find(x => x.id === +e.target.value);
+    it.type = { id: t.id, name: t.name, color: t.color };
+    it.milestone = !!t.isMilestone;
+    if (it.milestone) it.due = it.start;
+    render();
+  };
+  $("#dParent").onchange = e => { it.parent = e.target.value ? +e.target.value : null; render(); };
+  $("#dPrio").onchange = e => { it.priorityId = +e.target.value; it.priority = e.target.selectedOptions[0].textContent; };
+  $("#dDates").onclick = e => DatePicker.open({ anchor: e.currentTarget, start: it.start, due: it.due, single: it.milestone,
+    title: `Сроки: ${it.subject}`, onApply: (s, d) => { it.start = s; it.due = it.milestone ? s : d; render(); } });
+  const pick = (btn, key, listKey) => peoplePopover(btn, { title: S.fields[key], multi: S.meta.fields[key].multi,
+    selected: it[listKey].map(p => p.href), onDone: hrefs => {
+      const all = allPeople();
+      it[listKey] = hrefs.map(h => ({ href: h, name: all.get(h) || h }));
+      render();
+    } });
+  $("#dAss").onclick = e => pick(e.currentTarget, "assignee", "assignees");
+  $("#dRev").onclick = e => pick(e.currentTarget, "reviewer", "reviewers");
+  $("#dDrop").onclick = () => dropDraft(it.id);
+  $("#dCreate").onclick = async e => {
+    if (!it.subject.trim()) { $("#dSubject").focus(); return toast("Введите название.", true); }
+    e.target.disabled = true;
+    try {
+      const res = await api("/api/create_one", { project: projectSel.value, type: it.type.id, subject: it.subject.trim(),
+        description: it.description, parent: it.parent, start: it.start, due: it.milestone ? null : it.due,
+        milestone: it.milestone, priority: it.priorityId,
+        assignees: it.assignees.map(p => p.href), reviewers: it.reviewers.map(p => p.href) });
+      S.drafts.delete(it.id);
+      S.sel = res.id;
+      await load();
+      scrollToItem(res.id);
+      toast(`Создана #${res.id} «${it.subject.trim()}»`);
+    } catch (err) {
+      e.target.disabled = false;
+      toast("Не создано: " + err.message, true, 9000);
+    }
+  };
+}
+
+// ---------- перенос в другую фазу ----------
+// Номер задачи при переносе не меняется (меняется только родитель).
+function askMove(id, toParent) {
+  const it = S.items.get(id);
+  const to = toParent && S.items.get(toParent);
+  if (it.draft) {
+    const was = it.parent || null, now = toParent || null;
+    it.parent = now;
+    pushHistory({ local: true, label: `перенос черновика «${it.subject}»`,
+                  undoLocal: () => { it.parent = was; }, redoLocal: () => { it.parent = now; } });
+    select(id);
+    return;
+  }
+  const from = it.parent && S.items.get(it.parent);
+  S.sel = id;
+  S.selRel = null;
+  S.pending = {
+    title: "Перенести задачу?",
+    html: `«${esc(it.subject)}»<br>Было: ${from ? "внутри «" + esc(from.subject) + "»" : "верхний уровень"}<br>` +
+          `Станет: <b>${to ? "внутри «" + esc(to.subject) + "»" : "верхний уровень"}</b><br>Номер #${id} останется прежним.` +
+          (descendants(id).size ? "<br>Вложенные задачи переедут вместе с ней." : ""),
+    send: () => api("/api/set_parent", { project: projectSel.value, id, lockVersion: it.lockVersion, parent: toParent || null }),
+    hist: { kind: "parent", id, label: `перенос «${it.subject}»`, before: { parent: it.parent || null }, after: { parent: toParent || null } },
+  };
+  render();
+  scrollToItem(id);
+}
+
+// ---------- копировать / вырезать / вставить ----------
+// Копия — новая задача с новым номером. Вырезать + вставить — перенос, номер тот же.
+function copySel(mode = "copy") {
+  if (!S.sel) return toast("Сначала выделите задачу.", true);
+  const it = S.items.get(S.sel);
+  if (it.draft) return toast("Это черновик — его можно просто перетащить.", true);
+  S.clip = S.sel;
+  S.clipMode = mode;
+  toast(mode === "cut" ? `Вырезано: «${it.subject}». Выделите фазу и нажмите Ctrl+V — задача переедет туда.`
+                       : `Скопировано: «${it.subject}». Выделите фазу и нажмите Ctrl+V.`);
+  render();
+}
+
+function pasteTarget(srcId, at) {
+  const src = S.items.get(srcId);
+  if (at === undefined) at = S.sel;
+  if (at === 0) return null;
+  if (!at) return src.parent || null;
+  const t = S.items.get(at);
+  if (!t || t.draft) return src.parent || null;
+  return isContainer(t) && t.id !== src.id ? t.id : (t.parent || null);
+}
+function pasteSel(at) {
+  if (!S.clip || !S.items.has(S.clip)) return toast("Буфер пуст: выделите задачу и нажмите Ctrl+C или Ctrl+X.", true);
+  const target = pasteTarget(S.clip, at);
+  if (S.clipMode === "cut") {
+    const id = S.clip;
+    if (target === id || descendants(id).has(target)) return toast("Нельзя перенести задачу внутрь самой себя.", true);
+    if ((S.items.get(id).parent || null) === target) return toast("Задача уже здесь.", true);
+    S.clip = null;
+    askMove(id, target);
+    return;
+  }
+  openCopy(S.items.get(S.clip), target);
+}
+
+// ---------- удаление ----------
+function confirmDialog(title, html, okText) {
+  return new Promise(resolve => {
+    const bg = document.createElement("div");
+    bg.className = "modal-bg";
+    bg.innerHTML = `<div class="modal" role="dialog"><div class="modal-head"><h2>${esc(title)}</h2><button class="close" data-x>×</button></div>` +
+      `<div class="modal-body">${html}<div class="foot" style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">` +
+      `<button data-x>Отмена</button><button class="primary" data-ok style="background:var(--err);border-color:var(--err)">${esc(okText)}</button></div></div></div>`;
+    document.body.appendChild(bg);
+    const done = v => { bg.remove(); document.removeEventListener("keydown", key, true); resolve(v); };
+    const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(false); } };
+    document.addEventListener("keydown", key, true);
+    bg.querySelectorAll("[data-x]").forEach(b => b.onclick = () => done(false));
+    bg.querySelector("[data-ok]").onclick = () => done(true);
+    bg.querySelector("[data-x]").focus();
+  });
+}
+async function deleteItem(id) {
+  const it = S.items.get(id);
+  if (!it) return;
+  if (it.draft) return dropDraft(id);
+  const kids = S.children.get(id) || [];
+  if (kids.length) {
+    return toast(`Внутри «${it.subject}» есть задачи (${kids.length}). Сначала перенесите или удалите их — ` +
+                 "иначе они пропадут вместе с ней.", true, 9000);
+  }
+  const rels = S.rels.filter(r => r.src === id || r.dst === id).length;
+  const ok = await confirmDialog("Удалить навсегда?",
+    `<p>#${id} «${esc(it.subject)}» (${esc(it.type.name)}) будет удалена из OpenProject. <b>Отменить это нельзя.</b></p>` +
+    (rels ? `<p class="explain">Её связи (${rels}) тоже исчезнут.</p>` : "") +
+    `<p class="explain">Если задачу просто не будут делать, лучше поставить статус «Отклонена» — её можно вернуть.</p>`,
+    "Удалить навсегда");
+  if (!ok) return;
+  try {
+    await api("/api/delete", { id });
+    if (S.sel === id) S.sel = null;
+    toast(`#${id} удалена`);
+    await load();
+  } catch (e) { toast("Не удалено: " + e.message, true, 9000); }
+}
+async function rejectItem(id) {
+  const it = S.items.get(id);
+  try {
+    const opt = await api("/api/options", { id, lockVersion: it.lockVersion });
+    const st = opt.statuses.find(s => /отклон|reject/i.test(s.name));
+    if (!st) return toast("OpenProject не разрешает перевести эту задачу в «Отклонена».", true, 8000);
+    S.sel = id;
+    askField(it, "Отклонить задачу?", it.status.name, st.name, { status: st.id });
+    render();
+  } catch (e) { toast("Не удалось: " + e.message, true, 8000); }
+}
+
+// ---------- меню правой кнопки ----------
+function closeCtx() { document.querySelector(".ctx")?.remove(); }
+function showCtx(x, y, entries) {
+  closeCtx();
+  const m = document.createElement("div");
+  m.className = "ctx";
+  for (const en of entries) {
+    if (!en) continue;
+    if (en === "-") { m.appendChild(Object.assign(document.createElement("div"), { className: "sep" })); continue; }
+    if (en.head) { m.appendChild(Object.assign(document.createElement("div"), { className: "h", textContent: en.head })); continue; }
+    const i = document.createElement("div");
+    i.className = "i" + (en.danger ? " danger" : "");
+    i.innerHTML = (en.color ? `<span class="dot" style="background:${esc(en.color)}"></span>` : "") +
+      `<span>${esc(en.label)}</span>` + (en.key ? `<span class="k">${esc(en.key)}</span>` : "");
+    i.onclick = () => { closeCtx(); en.run(); };
+    m.appendChild(i);
+  }
+  document.body.appendChild(m);
+  m.style.left = Math.min(x, innerWidth - m.offsetWidth - 6) + "px";
+  m.style.top = Math.min(y, innerHeight - m.offsetHeight - 6) + "px";
+}
+document.addEventListener("mousedown", e => { if (!e.target.closest(".ctx")) closeCtx(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeCtx(); }, true);
+const pointAnchor = (x, y) => ({ getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y }) });
+
+function createEntries(parent) {
+  const where = parent ? ` в «${S.items.get(parent).subject}»` : " на верхнем уровне";
+  return [{ head: "Создать" + where }, ...(S.meta.types || []).map(t => ({ label: t.name, color: t.color, run: () => newDraft(t, parent) }))];
+}
+function itemEntries(id, x, y) {
+  const it = S.items.get(id);
+  const cont = isContainer(it);
+  if (it.draft) return [{ label: "Удалить черновик", key: "Delete", danger: true, run: () => dropDraft(id) }];
+  return [
+    { label: "Открыть в OpenProject", run: () => window.open(it.url, "_blank") },
+    { label: "Изменить сроки…", run: () => { select(id); ACTIONS.dates(pointAnchor(x, y)); } },
+    { label: "Статус…", run: () => { select(id); ACTIONS.status(pointAnchor(x, y)); } },
+    { label: "Приоритет…", run: () => { select(id); ACTIONS.priority(pointAnchor(x, y)); } },
+    !it.manual && { label: "Закрепить даты (ручной режим)", run: () => { select(id); ACTIONS.pin(); } },
+    "-",
+    { label: "Копировать", key: "Ctrl+C", run: () => { S.sel = id; copySel("copy"); } },
+    { label: "Вырезать (перенести)", key: "Ctrl+X", run: () => { S.sel = id; copySel("cut"); } },
+    S.clip && { label: S.clipMode === "cut" ? "Вставить вырезанное сюда" : "Вставить копию сюда", key: "Ctrl+V", run: () => pasteSel(id) },
+    it.parent && { label: "Вынести на верхний уровень", run: () => askMove(id, null) },
+    { label: `Скопировать номер #${id}`, run: () => navigator.clipboard?.writeText("#" + id).then(() => toast(`#${id} в буфере обмена`)) },
+    { label: "Скопировать ссылку", run: () => navigator.clipboard?.writeText(it.url).then(() => toast("Ссылка в буфере обмена")) },
+    "-",
+    ...(cont ? createEntries(id) : []),
+    cont && "-",
+    !it.status.closed && { label: "Отклонить (можно вернуть)", run: () => rejectItem(id) },
+    { label: "Удалить навсегда…", key: "Delete", danger: true, run: () => deleteItem(id) },
+  ];
+}
+function fieldEntries() {
+  return [
+    S.clip && { label: S.clipMode === "cut" ? "Вставить вырезанное на верхний уровень" : "Вставить копию на верхний уровень", key: "Ctrl+V", run: () => pasteSel(0) },
+    S.clip && "-",
+    { label: "Вместить всё", run: zoomFit },
+    { label: S.showClosed ? "Скрыть закрытые" : "Показать закрытые", run: () => { S.showClosed = !S.showClosed; $("#showClosed").checked = S.showClosed; render(); } },
+    { label: "Обновить с сервера", run: () => load() },
+    "-",
+    ...createEntries(null),
+  ];
+}
+function onContext(e, id) {
+  e.preventDefault();
+  if (!S.meta) return;
+  if (id) { if (S.sel !== id) select(id); showCtx(e.clientX, e.clientY, itemEntries(id, e.clientX, e.clientY)); }
+  else showCtx(e.clientX, e.clientY, fieldEntries());
+}
+$("#wrap").addEventListener("contextmenu", e => {
+  const el = e.target.closest(".wp, .frame");
+  if (!el) return onContext(e, null);
+  const id = +el.dataset.id;
+  // Внутри рамки фазы, но не на её заголовке — меню фазы (создать в ней и т. д.)
+  onContext(e, id);
+});
+$("#tree").addEventListener("contextmenu", e => {
+  const row = e.target.closest(".trow");
+  onContext(e, row ? +row.dataset.id : null);
+});
+
+function descendants(id) {
+  const out = new Set();
+  const walk = i => { for (const c of S.children.get(i) || []) { out.add(c); walk(c); } };
+  if (id) walk(id);
+  return out;
+}
+const norm = s => s.trim().toLowerCase().replace(/\s+/g, " ");
+const REVERSE = { follows: "precedes", precedes: "follows", blocks: "blocked", blocked: "blocks", relates: "relates",
+  duplicates: "duplicated", duplicated: "duplicates", includes: "partof", partof: "includes", requires: "required", required: "requires" };
+const NEW_REL_TEXT = {
+  follows: o => `Начнётся после ${o}`, precedes: o => `После неё начнётся ${o}`,
+  blocks: o => `Её надо закрыть раньше, чем ${o}`, blocked: o => `Закрыть можно только после ${o}`,
+  relates: o => `Связана с ${o}`,
+};
+
+// Связи копии: задачи из старой фазы ищем по названию в новой; внешние связи остаются как были.
+function mapRelations(src, newParent) {
+  const oldParent = src.parent;
+  const oldSet = descendants(oldParent), newSet = descendants(newParent);
+  const out = [];
+  for (const r of S.rels) {
+    if (r.fromId !== src.id && r.toId !== src.id) continue;
+    const type = r.fromId === src.id ? r.type : REVERSE[r.type];
+    const other = r.fromId === src.id ? r.toId : r.fromId;
+    const otherIt = S.items.get(other);
+    const otherName = otherIt?.subject || (r.src === other ? r.srcTitle : r.dstTitle);
+    let to = other, note = "останется как была";
+    if (oldParent !== newParent) {
+      if (other === oldParent) { to = newParent; note = "перенесена на новую фазу"; }
+      else if (oldParent && oldSet.has(other)) {
+        const twin = [...newSet].find(i => i !== src.id && norm(S.items.get(i).subject) === norm(otherName || ""));
+        to = twin || null;
+        note = twin ? "перенесена на задачу с тем же названием в новой фазе" : "в новой фазе нет задачи с таким названием";
+      }
+    }
+    const toName = to ? `#${to} «${S.items.get(to)?.subject || otherName}»` : `«${otherName}»`;
+    const txt = (NEW_REL_TEXT[type] || (o => `${type}: ${o}`))(toName);
+    out.push({ type, to, text: txt, note, was: `#${other} «${otherName}»` });
+  }
+  return out;
+}
+
+function openCopy(src, targetParent) {
+  const bg = $("#copyBg"), body = $("#copyBody");
+  const conts = [...S.items.values()].filter(isContainer).filter(c => c.id !== src.id && !descendants(src.id).has(c.id))
+    .sort((a, b) => a.subject.localeCompare(b.subject));
+  const st = {
+    parent: targetParent, start: src.start, due: src.due,
+    assignees: src.assignees.map(p => p.href), reviewers: src.reviewers.map(p => p.href), rels: [],
+  };
+  // Сроки сдвигаем вместе с фазой: если старая фаза начиналась 01.10, а новая 01.11 — копия на месяц позже
+  const shiftDates = () => {
+    const op = src.parent && S.items.get(src.parent), np = st.parent && S.items.get(st.parent);
+    st.start = src.start; st.due = src.due; st.shift = 0;
+    if (op?.start && np?.start && op.id !== np.id) {
+      st.shift = daysDiff(op.start, np.start);
+      const add = d => d && DatePicker.toIso(new Date(DatePicker.fromIso(d).getTime() + st.shift * 86400000));
+      st.start = add(src.start); st.due = add(src.due);
+    }
+  };
+  shiftDates();
+
+  body.innerHTML =
+    `<p class="explain">Копия «${esc(src.subject)}». Тип (${esc(src.type.name)}), приоритет и остальные поля скопируются как есть. ` +
+    `Поменяйте то, что нужно, и нажмите «Создать копию».</p>` +
+    `<div class="form-row"><label>Название</label><input type="text" id="cpSubject"></div>` +
+    `<div class="form-row"><label>Куда (фаза / родитель)</label><select id="cpParent"><option value="">— верхний уровень проекта —</option>` +
+      conts.map(c => `<option value="${c.id}">${esc(c.subject)} (#${c.id}, ${esc(c.type.name)})</option>`).join("") + `</select></div>` +
+    `<div class="form-row"><label>Сроки</label><button type="button" class="choose" id="cpDates"></button><div class="explain" id="cpShift"></div></div>` +
+    `<div class="form-row"><label>${esc(S.fields.assignee)}</label><button type="button" class="choose" id="cpAss"></button></div>` +
+    `<div class="form-row"><label>${esc(S.fields.reviewer)}</label><button type="button" class="choose" id="cpRev"></button></div>` +
+    `<div class="form-row"><label>Описание</label><textarea id="cpDesc"></textarea></div>` +
+    `<div class="form-row"><label>Связи</label><div id="cpRels"></div></div>` +
+    `<p class="explain">Копия создаётся в ручном режиме планирования: её сроки останутся такими, как выбраны здесь. Подзадачи не копируются. Номер у копии будет новый — его присваивает OpenProject.</p>` +
+    `<div class="foot"><button data-close>Отмена</button><button class="primary" id="cpOk">Создать копию</button></div>`;
+  $("#cpSubject").value = src.subject;
+  $("#cpDesc").value = src.description;
+  $("#cpParent").value = st.parent || "";
+
+  const drawDates = () => {
+    $("#cpDates").textContent = datesText({ ...src, start: st.start, due: st.due });
+    $("#cpShift").textContent = st.shift ? `Сдвинуто на ${st.shift} дн. вместе с фазой (была ${datesText(src)}).` : "";
+  };
+  const chips = hrefs => { const all = allPeople(); return hrefs.length ? hrefs.map(h => personChip({ href: h, name: all.get(h) || h })).join("") : '<span class="muted">никого — нажмите, чтобы выбрать</span>'; };
+  const drawPeople = () => {
+    $("#cpAss").innerHTML = chips(st.assignees) + " ▾";
+    $("#cpRev").innerHTML = chips(st.reviewers) + " ▾";
+  };
+  const drawRels = () => {
+    st.rels = mapRelations(src, st.parent);
+    $("#cpRels").innerHTML = st.rels.length ? st.rels.map((r, i) =>
+      `<label class="relopt${r.to ? "" : " off"}"><input type="checkbox" data-i="${i}" ${r.to ? "checked" : "disabled"}>` +
+      `<span>${esc(r.text)}<br><span class="explain">${esc(r.note)}${r.note.startsWith("перенесена") ? " (было: " + esc(r.was) + ")" : ""}</span></span></label>`).join("")
+      : '<span class="muted">У исходной задачи связей нет.</span>';
+  };
+  drawDates(); drawPeople(); drawRels();
+
+  $("#cpParent").onchange = e => { st.parent = e.target.value ? +e.target.value : null; shiftDates(); drawDates(); drawRels(); };
+  $("#cpDates").onclick = e => DatePicker.open({ anchor: e.currentTarget, start: st.start, due: st.due, single: src.milestone,
+    title: "Сроки копии", onApply: (s, d) => { st.start = s; st.due = d; st.shift = 0; drawDates(); } });
+  $("#cpAss").onclick = e => peoplePopover(e.currentTarget, { title: S.fields.assignee, multi: S.meta.fields.assignee.multi,
+    selected: st.assignees, onDone: h => { st.assignees = h; drawPeople(); } });
+  $("#cpRev").onclick = e => peoplePopover(e.currentTarget, { title: S.fields.reviewer, multi: S.meta.fields.reviewer.multi,
+    selected: st.reviewers, onDone: h => { st.reviewers = h; drawPeople(); } });
+
+  const close = () => { bg.hidden = true; document.removeEventListener("keydown", key, true); };
+  const key = e => { if (e.key === "Escape" && !document.querySelector(".pp, .dp")) { e.stopPropagation(); close(); } };
+  document.addEventListener("keydown", key, true);
+  bg.querySelectorAll("[data-close]").forEach(b => b.onclick = close);
+  $("#cpOk").onclick = async () => {
+    const subject = $("#cpSubject").value.trim();
+    if (!subject) { $("#cpSubject").focus(); return toast("Введите название.", true); }
+    const rels = [...$("#cpRels").querySelectorAll("input:checked")].map(c => st.rels[+c.dataset.i]).map(r => ({ type: r.type, to: r.to }));
+    $("#cpOk").disabled = true;
+    try {
+      const res = await api("/api/copy", { project: projectSel.value, source: src.id, subject, description: $("#cpDesc").value,
+        parent: st.parent, start: st.start, due: st.due, milestone: src.milestone,
+        assignees: st.assignees, reviewers: st.reviewers, relations: rels });
+      close();
+      S.sel = res.id;
+      await load();
+      scrollToItem(res.id);
+      if (res.errors.length) toast(`Копия #${res.id} создана, но: ${res.errors.join("; ")}`, true, 10000);
+      else toast(`Создана копия #${res.id}`);
+    } catch (e) {
+      $("#cpOk").disabled = false;
+      toast("Копия не создана: " + e.message, true, 9000);
+    }
+  };
+  bg.hidden = false;
+  $("#cpSubject").focus();
+  $("#cpSubject").select();
+}
+
+// ---------- просроченные ----------
+function renderOverdue() {
+  const list = [...S.items.values()].filter(it => S.visible.has(it.id) && overdueDays(it));
+  const b = $("#overdueBtn");
+  b.hidden = !list.length;
+  b.textContent = `Просрочено: ${list.length}`;
+  b.onclick = () => select(list[S.overdueIdx++ % list.length].id, true);
+}
+
+// ---------- поиск по всему OpenProject ----------
+// По названию или номеру, во всех проектах, закрытые тоже. Клик — открыть проект и выделить задачу.
+const G = { timer: null, seq: 0, list: [], idx: -1 };
+const gq = $("#gq"), gres = $("#gres");
+gq.addEventListener("input", () => {
+  clearTimeout(G.timer);
+  const q = gq.value.trim();
+  if (q.length < 2 && !/^\d+$/.test(q)) { gres.hidden = true; return; }
+  G.timer = setTimeout(() => gSearch(q), 300);
+});
+async function gSearch(q) {
+  const seq = ++G.seq;
+  gres.hidden = false;
+  gres.innerHTML = '<div class="gnote">Ищу…</div>';
+  try {
+    const list = await api(`/api/search?q=${encodeURIComponent(q)}`);
+    if (seq !== G.seq) return;   // пришёл ответ на устаревший запрос
+    G.list = list; G.idx = -1;
+    if (!list.length) { gres.innerHTML = '<div class="gnote">Ничего не найдено.</div>'; return; }
+    gres.innerHTML = list.map((w, i) =>
+      `<div class="gr" data-i="${i}"><span class="s"><b>#${w.id} ${esc(w.subject)}</b>` +
+      `<span class="m">${[w.project, w.type, w.status].filter(Boolean).map(esc).join(" · ")}</span></span>` +
+      `<a href="${esc(opUrl(w.id))}" target="_blank" title="Открыть в OpenProject">OP ↗</a></div>`).join("") +
+      (list.length >= 15 ? '<div class="gnote">Показаны первые 15 — уточните запрос.</div>' : "");
+    gres.querySelectorAll(".gr").forEach(r => r.addEventListener("click", e => {
+      if (e.target.closest("a")) return;
+      gOpen(G.list[+r.dataset.i]);
+    }));
+  } catch (e) {
+    if (seq === G.seq) gres.innerHTML = `<div class="gnote">Ошибка: ${esc(e.message)}</div>`;
+  }
+}
+function opUrl(id) { return ($("#who").dataset.base || "") + "/work_packages/" + id; }
+async function gOpen(w) {
+  gres.hidden = true;
+  gq.blur();
+  if (!S.projects.some(p => p.id === w.projectId)) { window.open(opUrl(w.id), "_blank"); return; }
+  if (String(w.projectId) !== projectSel.value) {
+    projectSel.value = String(w.projectId);
+    localStorage.setItem("lazyop.project", projectSel.value);
+    updateProjectLabel();
+    S.clip = null;
+    S.undo = []; S.redo = []; S.drafts.clear(); updateHistButtons();
+    await load();
+  }
+  if (!S.items.has(w.id)) return toast("Задача не найдена в проекте (возможно, нет прав).", true);
+  if (!S.visible.has(w.id)) { S.showClosed = true; $("#showClosed").checked = true; }
+  select(w.id, true);
+}
+gq.addEventListener("keydown", e => {
+  const rows = [...gres.querySelectorAll(".gr")];
+  if (e.key === "Escape") { gres.hidden = true; gq.blur(); return; }
+  if (!rows.length) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    G.idx = (G.idx + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+    rows.forEach((r, i) => r.classList.toggle("on", i === G.idx));
+    rows[G.idx].scrollIntoView({ block: "nearest" });
+  }
+  if (e.key === "Enter") { e.preventDefault(); gOpen(G.list[Math.max(0, G.idx)]); }
+});
+gq.addEventListener("focus", () => { if (gres.innerHTML && gq.value.trim()) gres.hidden = false; });
+document.addEventListener("mousedown", e => { if (!e.target.closest(".gsearch")) gres.hidden = true; });
+
+// ---------- клавиатура и панель инструментов ----------
+document.addEventListener("keydown", e => {
+  const tag = (e.target.tagName || "").toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && (e.code === "KeyF" || /^[fа]$/i.test(e.key || ""))) { e.preventDefault(); gq.focus(); gq.select(); return; }
+  if (["input", "textarea", "select"].includes(tag) || !$("#copyBg").hidden || document.querySelector(".pp, .dp")) return;
+  if (document.querySelector(".modal-bg:not([hidden])")) return;
+  if (!(e.ctrlKey || e.metaKey)) {
+    if (e.key === "Escape") select(null);
+    if (e.key === "Delete" && S.sel) { e.preventDefault(); deleteItem(S.sel); }
+    return;
+  }
+  // По физической клавише (code), а если её нет — по символу; «с», «ч», «м» — те же клавиши в русской раскладке
+  const ch = (e.key || "").toLowerCase();
+  const z = e.code === "KeyZ" || ch === "z" || ch === "я", y = e.code === "KeyY" || ch === "y" || ch === "н";
+  if (z || y) { e.preventDefault(); stepHistory(z && !e.shiftKey); return; }   // Ctrl+Shift+Z — тоже повтор
+  const k = e.code === "KeyC" || ch === "c" || ch === "с" ? "c"
+          : e.code === "KeyX" || ch === "x" || ch === "ч" ? "x"
+          : e.code === "KeyV" || ch === "v" || ch === "м" ? "v" : "";
+  if (k === "c" && S.sel) { e.preventDefault(); copySel("copy"); }
+  if (k === "x" && S.sel) { e.preventDefault(); copySel("cut"); }
+  if (k === "v") { e.preventDefault(); pasteSel(); }
+});
+$("#reload").onclick = () => load();
+$("#undoBtn").onclick = () => stepHistory(true);
+$("#redoBtn").onclick = () => stepHistory(false);
+$("#showClosed").onchange = e => { S.showClosed = e.target.checked; render(); };
+
+init();
+</script>
+</body>
+</html>

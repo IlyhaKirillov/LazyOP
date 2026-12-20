@@ -1,0 +1,194 @@
+"""Данные для конструктора: пакеты работ проекта и связи в простом виде для интерфейса.
+
+Без сети: на вход ответы OpenProject API, на выход словари, которые рисует board.html.
+"""
+
+
+def _id_from_href(href):
+    """'/api/v3/work_packages/5767' -> 5767; None, если ссылки нет."""
+    if not href:
+        return None
+    try:
+        return int(href.rstrip("/").rsplit("/", 1)[-1])
+    except ValueError:
+        return None
+
+
+def _people(links, field):
+    """Люди из поля (одиночного или списка): [{"href", "name"}]."""
+    val = links.get(field["key"])
+    if not val:
+        return []
+    if isinstance(val, dict):
+        val = [val]
+    return [{"href": v["href"], "name": v.get("title") or v["href"]} for v in val if v.get("href")]
+
+
+def people_links(field, hrefs):
+    """Значение _links для поля людей: список для множественного поля, иначе одна ссылка или пусто."""
+    hrefs = [h for h in hrefs if h]
+    if field["multi"]:
+        return [{"href": h} for h in hrefs]
+    return {"href": hrefs[0] if hrefs else None}
+
+
+def normalize_wp(wp, fields, statuses, types, base_url):
+    links = wp.get("_links", {})
+    type_id = _id_from_href((links.get("type") or {}).get("href"))
+    status_id = _id_from_href((links.get("status") or {}).get("href"))
+    t = types.get(type_id, {})
+    st = statuses.get(status_id, {})
+    desc = wp.get("description") or {}
+    milestone = bool(t.get("isMilestone")) or ("date" in wp and "startDate" not in wp)
+    start = wp.get("date") if milestone else wp.get("startDate")
+    due = wp.get("date") if milestone else wp.get("dueDate")
+    return {
+        "id": wp["id"],
+        "subject": wp.get("subject", ""),
+        "lockVersion": wp.get("lockVersion"),
+        "type": {"id": type_id, "name": (links.get("type") or {}).get("title") or t.get("name", ""),
+                 "color": t.get("color")},
+        "milestone": milestone,
+        "status": {"id": status_id, "name": (links.get("status") or {}).get("title") or st.get("name", ""),
+                   "closed": bool(st.get("isClosed")), "color": st.get("color")},
+        "start": start,
+        "due": due,
+        # false = автоматический режим: даты считаются по дочерним задачам и предшественникам
+        "manual": wp.get("scheduleManually", True) is not False,
+        "derivedStart": wp.get("derivedStartDate"),
+        "derivedDue": wp.get("derivedDueDate"),
+        "parent": _id_from_href((links.get("parent") or {}).get("href")),
+        "assignees": _people(links, fields["assignee"]),
+        "reviewers": _people(links, fields["reviewer"]),
+        "priority": (links.get("priority") or {}).get("title"),
+        "percentDone": wp.get("percentageDone"),
+        "description": desc.get("raw") or "",
+        "url": f"{base_url}/work_packages/{wp['id']}",
+    }
+
+
+# Как читать связь «from <type> to»: кто стоит в начале стрелки и кто в конце.
+# kind — как рисовать: order (сначала/потом, двигает даты), block (не закрыть, пока),
+# relates (просто связаны), other (дубликат, включает, требует — для справки).
+_DIRECTION = {
+    "follows":    ("order", "to", "from"),    # from начинается после to: стрелка to -> from
+    "precedes":   ("order", "from", "to"),
+    "blocks":     ("block", "from", "to"),    # from не даёт закрыть to
+    "blocked":    ("block", "to", "from"),
+    "relates":    ("relates", "from", "to"),
+    "duplicates": ("other", "from", "to"),
+    "duplicated": ("other", "to", "from"),
+    "includes":   ("other", "from", "to"),
+    "partof":     ("other", "to", "from"),
+    "requires":   ("other", "from", "to"),
+    "required":   ("other", "to", "from"),
+}
+
+_OTHER_LABEL = {"duplicates": "дубликат", "duplicated": "дубликат", "includes": "включает",
+                "partof": "включает", "requires": "требует", "required": "требует"}
+
+
+def normalize_relation(rel):
+    links = rel.get("_links", {})
+    ends = {"from": links.get("from") or {}, "to": links.get("to") or {}}
+    rtype = rel.get("type")
+    kind, a, b = _DIRECTION.get(rtype, ("other", "from", "to"))
+    return {
+        "id": rel.get("id"),
+        "type": rtype,
+        "kind": kind,
+        "label": _OTHER_LABEL.get(rtype, ""),
+        "fromId": _id_from_href(ends["from"].get("href")),
+        "toId": _id_from_href(ends["to"].get("href")),
+        "src": _id_from_href(ends[a].get("href")), "srcTitle": ends[a].get("title", ""),
+        "dst": _id_from_href(ends[b].get("href")), "dstTitle": ends[b].get("title", ""),
+        "lag": rel.get("lag"),
+    }
+
+
+REVERSE = {"follows": "precedes", "precedes": "follows", "blocks": "blocked", "blocked": "blocks",
+           "relates": "relates", "duplicates": "duplicated", "duplicated": "duplicates",
+           "includes": "partof", "partof": "includes", "requires": "required", "required": "requires"}
+
+# Что не переносим в копию: служебное, вычисляемое и то, что задаётся отдельно.
+_SKIP_FIELDS = {"id", "lockVersion", "subject", "description", "startDate", "dueDate", "date",
+                "derivedStartDate", "derivedDueDate", "derivedEstimatedTime", "derivedRemainingTime",
+                "derivedPercentageDone", "createdAt", "updatedAt", "readonly", "duration",
+                "spentTime", "remainingTime", "percentageDone"}
+_COPY_LINKS = {"type", "priority", "category", "version", "assignee", "responsible"}
+
+
+def copy_body(src, project_id, subject, description, parent_id, start, due, milestone,
+              fields=None, assignees=None, reviewers=None):
+    """Тело POST /work_packages для копии src: те же тип, люди, приоритет и доп. поля."""
+    body = {"subject": subject,
+            "description": {"format": "markdown", "raw": description or ""},
+            "_links": {"project": {"href": f"/api/v3/projects/{project_id}"}}}
+    for key, val in src.items():
+        if key.startswith("_") or key in _SKIP_FIELDS:
+            continue
+        if key.startswith("customField") or key in ("scheduleManually", "estimatedTime", "ignoreNonWorkingDays"):
+            if isinstance(val, dict) and "raw" in val:   # форматируемый текст: html сервер не принимает
+                val = {"format": val.get("format", "markdown"), "raw": val.get("raw") or ""}
+            body[key] = val
+    links = src.get("_links", {})
+    for key, val in links.items():
+        if key in _COPY_LINKS or key.startswith("customField"):
+            # пустые ссылки ({"href": null}) не передаём
+            if isinstance(val, list):
+                vals = [{"href": v["href"]} for v in val if v.get("href")]
+                if vals:
+                    body["_links"][key] = vals
+            elif isinstance(val, dict) and val.get("href"):
+                body["_links"][key] = {"href": val["href"]}
+    # Люди, выбранные в окне копии, заменяют скопированных
+    if fields and assignees is not None:
+        body["_links"][fields["assignee"]["key"]] = people_links(fields["assignee"], assignees)
+    if fields and reviewers is not None:
+        body["_links"][fields["reviewer"]["key"]] = people_links(fields["reviewer"], reviewers)
+    if parent_id:
+        body["_links"]["parent"] = {"href": f"/api/v3/work_packages/{parent_id}"}
+    if milestone:
+        body["date"] = start
+    else:
+        body["startDate"] = start
+        body["dueDate"] = due
+    return body
+
+
+def new_body(project_id, type_id, subject, description="", parent_id=None, start=None, due=None,
+             milestone=False, priority_id=None, fields=None, assignees=None, reviewers=None):
+    """Тело POST /work_packages для новой задачи из черновика на схеме. Создаётся в ручном режиме сроков."""
+    body = {"subject": subject,
+            "description": {"format": "markdown", "raw": description or ""},
+            "scheduleManually": True,
+            "_links": {"project": {"href": f"/api/v3/projects/{project_id}"},
+                       "type": {"href": f"/api/v3/types/{type_id}"}}}
+    if priority_id:
+        body["_links"]["priority"] = {"href": f"/api/v3/priorities/{priority_id}"}
+    if parent_id:
+        body["_links"]["parent"] = {"href": f"/api/v3/work_packages/{parent_id}"}
+    if fields and assignees:
+        body["_links"][fields["assignee"]["key"]] = people_links(fields["assignee"], assignees)
+    if fields and reviewers:
+        body["_links"][fields["reviewer"]["key"]] = people_links(fields["reviewer"], reviewers)
+    if milestone:
+        if start:
+            body["date"] = start
+    else:
+        if start:
+            body["startDate"] = start
+        if due:
+            body["dueDate"] = due
+    return body
+
+
+def build_board(wps, rels, fields, statuses, types, base_url):
+    st = {s["id"]: s for s in statuses}
+    ty = {t["id"]: t for t in types}
+    items = [normalize_wp(w, fields, st, ty, base_url) for w in wps]
+    return {
+        "items": items,
+        "relations": [normalize_relation(r) for r in rels],
+        "fields": {k: v["name"] for k, v in fields.items()},
+    }

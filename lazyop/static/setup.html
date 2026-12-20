@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LazyOP — подключение</title>
+<link rel="icon" href="/static/img/app.png">
+<script>document.documentElement.dataset.theme = localStorage.getItem("lazyop.theme") ||
+  (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
+<link rel="stylesheet" href="/static/brt.css">
+<style>
+  .wrap { max-width: 580px; margin: 40px auto; padding: 0 16px; }
+  .card { padding: 22px 26px; }
+  h1 { font-size: 17px; margin: 0 0 6px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+  label { display: block; margin: 16px 0 5px; font-weight: 600; }
+  .wrap input { width: 100%; padding: 8px 10px; }
+  .help-link { display: inline-block; margin-top: 6px; font-size: 12.5px; color: var(--muted);
+               background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline dotted; }
+  .help-link:hover { color: var(--brt-orange); }
+  .actions { margin-top: 18px; display: flex; gap: 12px; align-items: center; }
+  #msg { margin-top: 12px; min-height: 20px; }
+  #msg.ok { color: var(--ok); }
+
+  /* инструкция */
+  ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 10px 0 0; }
+  ol.steps > li { counter-increment: step; position: relative; padding: 14px 0 14px 46px; border-bottom: 1px solid var(--line); }
+  ol.steps > li:last-child { border-bottom: 0; }
+  ol.steps > li::before {
+    content: counter(step); position: absolute; left: 0; top: 12px;
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 700; color: #fff;
+    background: linear-gradient(135deg, var(--brt-blue) 0%, var(--brt-blue-light) 55%, var(--brt-orange) 100%);
+  }
+  ol.steps b { color: var(--text); }
+  ol.steps .shot {
+    display: block; margin-top: 10px; max-width: 100%; border-radius: 8px;
+    border: 1px solid var(--line); box-shadow: var(--shadow); background: #0d1117;
+  }
+  ol.steps .note { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">
+    <img src="/static/img/brt-logo.png" alt="BRT">
+    <span class="sep"></span>
+    <span class="name">LazyOP</span>
+  </span>
+  <span class="grow"></span>
+  <button class="theme-toggle" type="button"></button>
+</header>
+
+<div class="wrap">
+  <div class="card">
+    <h1>Подключение к OpenProject</h1>
+    <div class="muted">Токен нужен один раз. Он хранится только в config.json рядом с программой.</div>
+
+    <label for="url">Адрес сервера</label>
+    <input id="url" value="https://project.baumanracing.ru">
+
+    <label for="token">API-токен</label>
+    <input id="token" type="password" autocomplete="off" placeholder="вставьте токен">
+    <button type="button" class="help-link" id="helpOpen">Где взять API-токен?</button>
+
+    <div class="actions">
+      <button id="save" class="primary">Проверить и сохранить</button>
+      <a href="/" id="back" hidden>вернуться без изменений</a>
+    </div>
+    <div id="msg"></div>
+  </div>
+</div>
+
+<!-- Инструкция: как получить токен -->
+<div class="modal-bg" id="help" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-head">
+      <h2 id="helpTitle">Как получить API-токен</h2>
+      <button class="close" id="helpClose" aria-label="Закрыть">×</button>
+    </div>
+    <div class="modal-body">
+      <ol class="steps">
+        <li>
+          Откройте <a id="opLink" href="https://project.baumanracing.ru" target="_blank">OpenProject</a>
+          в браузере и войдите в свою учётную запись.
+        </li>
+        <li>
+          Нажмите на <b>аватарку</b> справа сверху и выберите <b>«Настройки учетной записи»</b>.
+          <img class="shot" src="/static/img/help/step1-menu.png" alt="Меню под аватаркой" style="width:265px">
+        </li>
+        <li>
+          В меню слева выберите <b>«Маркеры доступа»</b>.
+          <img class="shot" src="/static/img/help/step2-tokens.png" alt="Пункт «Маркеры доступа»" style="width:231px">
+        </li>
+        <li>
+          В блоке <b>API</b> нажмите <b>«+ API-токен»</b>.
+          <img class="shot" src="/static/img/help/step3-api.png" alt="Кнопка «+ API-токен»">
+        </li>
+        <li>
+          Придумайте имя токена, например <b>LazyOP</b>, и нажмите <b>«Создать»</b>.
+          <img class="shot" src="/static/img/help/step4-create.png" alt="Окно создания токена">
+        </li>
+        <li>
+          Скопируйте появившийся токен.
+          <div class="note">Скопируйте его сразу и никому не пересылайте: токен работает как пароль.</div>
+        </li>
+        <li>
+          Вставьте токен в поле <b>«API-токен»</b> здесь и нажмите <b>«Проверить и сохранить»</b>.
+        </li>
+      </ol>
+      <div class="actions"><button class="primary" id="helpDone">Понятно</button></div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/theme.js"></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const msg = $("msg"), btn = $("save"), help = $("help");
+
+fetch("/api/setup_info", { headers: { "X-LazyOP": "1" } }).then(r => r.json()).then(d => {
+  $("url").value = d.base_url;
+  $("back").hidden = !d.configured;
+});
+
+// ---------- инструкция ----------
+function openHelp() {
+  $("opLink").href = $("url").value.trim() || "https://project.baumanracing.ru";
+  help.hidden = false;
+  $("helpClose").focus();
+}
+function closeHelp() { help.hidden = true; $("token").focus(); }
+$("helpOpen").addEventListener("click", openHelp);
+$("helpClose").addEventListener("click", closeHelp);
+$("helpDone").addEventListener("click", closeHelp);
+help.addEventListener("click", e => { if (e.target === help) closeHelp(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !help.hidden) closeHelp(); });
+
+// ---------- сохранение ----------
+async function save() {
+  btn.disabled = true;
+  msg.className = "muted"; msg.textContent = "Проверяю токен…";
+  try {
+    const r = await fetch("/api/setup", {
+      method: "POST",
+      headers: { "X-LazyOP": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ base_url: $("url").value, api_token: $("token").value }),
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      const text = d.status === 401 ? "Сервер не принял токен. Проверьте, что скопировали его целиком."
+                 : d.status === 0 ? "Нет связи с сервером. Проверьте адрес и интернет."
+                 : d.error;
+      throw new Error(text);
+    }
+    msg.className = "ok"; msg.textContent = `Готово, вы вошли как ${d.name}. Открываю…`;
+    setTimeout(() => location.href = "/", 700);
+  } catch (e) {
+    msg.className = "err"; msg.textContent = e.message;
+    btn.disabled = false;
+  }
+}
+btn.addEventListener("click", save);
+$("token").addEventListener("keydown", e => { if (e.key === "Enter") save(); });
+</script>
+</body>
+</html>

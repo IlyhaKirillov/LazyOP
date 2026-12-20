@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>LazyOP</title>
+<link rel="icon" href="/static/img/app.png">
+<script>document.documentElement.dataset.theme = localStorage.getItem("lazyop.theme") ||
+  (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
+<link rel="stylesheet" href="/static/brt.css">
+<style>
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; padding: 16px 18px; position: relative; }
+  textarea#input { width: 100%; min-height: 170px; resize: vertical; padding: 10px;
+             font: 14px/1.5 Consolas, "Cascadia Mono", monospace; tab-size: 2; }
+  textarea#input:disabled { opacity: .55; }
+  #suggest { display: flex; flex-wrap: wrap; gap: 6px; min-height: 30px; margin: 6px 0; }
+  #suggest .chip { padding: 2px 10px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; background: var(--chip); }
+  #suggest .chip.active { background: var(--brt-orange); color: #13233a; border-color: var(--brt-orange); }
+  .row { display: flex; gap: 10px; align-items: center; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  tr.bad td { background: var(--errbg); }
+  td .err { font-size: 12px; }
+  #results .ok td { background: var(--okbg); }
+  h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+  aside code { background: var(--chip); padding: 0 4px; border-radius: 3px; font-size: 12.5px; }
+  aside ul { padding-left: 16px; margin: 4px 0 12px; }
+  aside li { margin: 3px 0; }
+  aside li::marker { color: var(--brt-orange); }
+  #status { min-height: 20px; }
+  #status.err { color: var(--err); }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">
+    <img src="/static/img/brt-logo.png" alt="BRT">
+    <span class="sep"></span>
+    <span class="name">LazyOP</span>
+  </span>
+  <nav class="nav"><a href="/">Конструктор</a><a href="/quick" class="on">Быстрый ввод</a></nav>
+  <select id="project" title="Проект" class="placeholder">
+    <option value="" disabled selected>Выберите проект</option>
+  </select>
+  <button id="refresh" title="Перечитать людей, типы и приоритеты с сервера" disabled>Обновить списки</button>
+  <span class="grow"></span>
+  <span id="who" class="who"></span>
+  <a href="/setup" class="small" title="Сменить сервер или API-токен">Токен</a>
+  <button class="theme-toggle" type="button"></button>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <textarea id="input" spellcheck="false"
+        placeholder="Развести плату BMS @кузнецов !выс до:25.12&#10;  Подзадача с отступом @федоров после:^&#10;Заказать компоненты после:412 // описание после двух слешей"></textarea>
+      <div id="suggest"></div>
+      <div class="row">
+        <button id="create" class="primary" disabled>Создать</button>
+        <button id="datesBtn" type="button" title="Выбрать сроки для строки, где стоит курсор (Alt+D)">Сроки строки…</button>
+        <span class="muted">Ctrl+Enter — создать, Tab — подставить подсказку или сделать отступ</span>
+      </div>
+      <div id="status"></div>
+      <table id="preview" hidden>
+        <thead><tr><th>#</th><th>Тема</th><th>Исполнитель</th><th>Тип</th><th>Приоритет</th><th>Сроки</th><th>Связи</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="card" id="results" hidden style="margin-top:16px">
+      <h3 style="margin:0 0 6px">Создано</h3>
+      <table><tbody></tbody></table>
+    </div>
+  </section>
+
+  <aside class="card">
+    <h3>Синтаксис</h3>
+    <ul>
+      <li>Одна строка — одна задача</li>
+      <li><code>@фамилия</code> — исполнитель (можно по-русски)</li>
+      <li><code>!выс</code> <code>!low</code> <code>!срочно</code> — приоритет</li>
+      <li><code>до:25.12</code> <code>до:+3</code> <code>до:+2н</code> <code>до:завтра</code> — срок</li>
+      <li><code>с:20.12</code> — дата начала</li>
+      <li><code>тип:контр</code> — тип по началу названия (без него — тип по умолчанию)</li>
+      <li><code>после:412</code> — начать после задачи 412</li>
+      <li><code>после:^</code> — после предыдущей строки</li>
+      <li><code>после:412,^</code> — после нескольких</li>
+      <li><code>род:412</code> — подзадача существующей задачи</li>
+      <li>Отступ — подзадача строки выше</li>
+      <li><code>// текст</code> в конце строки — описание</li>
+      <li>Строка, начинающаяся с <code>//</code>, пропускается</li>
+      <li>Строка <code>#412</code> — существующая задача: под неё можно писать подзадачи с отступом</li>
+    </ul>
+    <h3>Справочники проекта</h3>
+    <div id="metaInfo" class="muted">—</div>
+  </aside>
+</main>
+
+<script src="/static/theme.js"></script>
+<script src="/static/datepicker.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const input = $("#input"), projectSel = $("#project"), createBtn = $("#create"),
+      statusEl = $("#status"), suggestEl = $("#suggest");
+
+let meta = null;          // {users, types, priorities} текущего проекта
+let lastPreview = null;   // последний ответ /api/preview
+let baseUrl = "";
+let suggestions = [], suggestIndex = 0, suggestToken = null;
+
+// ---------- запросы к локальному серверу ----------
+async function api(path, body) {
+  const opt = { headers: { "X-LazyOP": "1" } };
+  if (body !== undefined) {
+    opt.method = "POST";
+    opt.headers["Content-Type"] = "application/json";
+    opt.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, opt);
+  const data = await r.json().catch(() => ({ error: "сервер вернул не JSON" }));
+  if (r.status === 409 && data.setup) { location.href = "/setup"; throw new Error("нужна настройка"); }
+  if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+  return data;
+}
+
+function setStatus(text, cls = "muted") {
+  statusEl.className = cls;
+  statusEl.textContent = text;
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+// ---------- загрузка ----------
+async function init() {
+  try {
+    const info = await api("/api/info");
+    baseUrl = info.base_url;
+    $("#who").textContent = info.me.name + " · " + info.base_url.replace(/^https?:\/\//, "") +
+      (info.server.coreVersion ? " · OpenProject " + info.server.coreVersion : "");
+    const projects = await api("/api/projects");
+    fillProjects(projects);
+    if (projectSel.value) await loadMeta(false);
+  } catch (e) {
+    setStatus("Ошибка: " + e.message, "err");
+  }
+  input.value = localStorage.getItem("lazyop.draft") || "";
+  updateProjectState();
+  if (input.value) schedulePreview();
+  if (projectSel.value) input.focus(); else projectSel.focus();
+}
+
+// Пока проект не выбран, вводить задачи некуда.
+function updateProjectState() {
+  const chosen = !!projectSel.value;
+  projectSel.classList.toggle("placeholder", !chosen);
+  input.disabled = !chosen;
+  $("#refresh").disabled = !chosen;
+  if (!chosen) setStatus("Выберите проект вверху, чтобы начать.");
+}
+
+function fillProjects(projects) {
+  // Группируем по родительскому проекту, чтобы одинаковые названия (Ergonomics) различались.
+  const groups = {};
+  for (const p of projects) {
+    const g = p.parent || "Верхний уровень";
+    (groups[g] = groups[g] || []).push(p);
+  }
+  projectSel.innerHTML = '<option value="" disabled selected>Выберите проект</option>';
+  for (const g of Object.keys(groups).sort()) {
+    const og = document.createElement("optgroup");
+    og.label = g;
+    for (const p of groups[g].sort((a, b) => a.name.localeCompare(b.name))) {
+      const o = document.createElement("option");
+      o.value = p.id;
+      o.textContent = p.name;
+      og.appendChild(o);
+    }
+    projectSel.appendChild(og);
+  }
+  // Первый раз проект не выбран («Выберите проект»); потом восстанавливается последний выбранный.
+  const saved = localStorage.getItem("lazyop.project");
+  if (saved && projects.some(p => String(p.id) === saved)) projectSel.value = saved;
+}
+
+async function loadMeta(refresh) {
+  setStatus("Загружаю людей, типы и приоритеты…");
+  meta = await api(`/api/meta?project=${projectSel.value}${refresh ? "&refresh=1" : ""}`);
+  $("#metaInfo").innerHTML =
+    `Людей: ${meta.users.length}<br>Типы: ${meta.types.map(t => esc(t.name)).join(", ")}<br>` +
+    `Приоритеты: ${meta.priorities.map(p => esc(p.name)).join(", ")}`;
+  setStatus("");
+  schedulePreview();
+}
+
+projectSel.addEventListener("change", () => {
+  localStorage.setItem("lazyop.project", projectSel.value);
+  updateProjectState();
+  loadMeta(false).then(() => input.focus()).catch(e => setStatus("Ошибка: " + e.message, "err"));
+});
+$("#refresh").addEventListener("click", () => loadMeta(true).catch(e => setStatus("Ошибка: " + e.message, "err")));
+
+// ---------- предпросмотр ----------
+let previewTimer = null, previewSeq = 0;
+function schedulePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(runPreview, 300);
+}
+
+async function runPreview() {
+  const seq = ++previewSeq;
+  const text = input.value;
+  localStorage.setItem("lazyop.draft", text);
+  if (!text.trim() || !meta) {
+    $("#preview").hidden = true;
+    createBtn.disabled = true;
+    createBtn.textContent = "Создать";
+    lastPreview = null;
+    return;
+  }
+  try {
+    const res = await api("/api/preview", { project: projectSel.value, text });
+    if (seq !== previewSeq) return; // пришёл устаревший ответ
+    lastPreview = res;
+    renderPreview(res.tasks);
+  } catch (e) {
+    setStatus("Ошибка: " + e.message, "err");
+  }
+}
+
+function refText(r, tasks) {
+  if (!r) return "";
+  if (r.kind === "existing") return "#" + r.value;
+  const t = tasks[r.value];
+  return "строка " + (t ? t.line_no : "?");
+}
+
+function renderPreview(tasks) {
+  const tbody = $("#preview tbody");
+  tbody.innerHTML = "";
+  let bad = 0;
+  let toCreate = 0;
+  for (const t of tasks) {
+    if (t.existing_id != null) {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td class="muted">${t.line_no}</td><td colspan="6" class="muted" style="padding-left:${8 + t.indent * 6}px">` +
+        `уже есть: <a href="${esc(baseUrl)}/work_packages/${t.existing_id}" target="_blank">#${t.existing_id}</a> ${esc(t.subject)}</td>`;
+      tbody.appendChild(tr);
+      continue;
+    }
+    toCreate++;
+    if (t.errors.length) bad++;
+    const dates = [t.start ? "с " + fmtDate(t.start) : "", t.due ? "до " + fmtDate(t.due) : ""].filter(Boolean).join(" ");
+    const links = [
+      t.parent ? "в " + refText(t.parent, tasks) : "",
+      ...t.follows.map(f => "после " + refText(f, tasks)),
+    ].filter(Boolean).join("<br>");
+    const tr = document.createElement("tr");
+    if (t.errors.length) tr.className = "bad";
+    tr.innerHTML =
+      `<td class="muted">${t.line_no}</td>` +
+      `<td style="padding-left:${8 + t.indent * 6}px">${esc(t.subject) || "<span class=muted>—</span>"}` +
+        (t.description ? `<div class="muted" style="font-size:12px">${esc(t.description)}</div>` : "") +
+        t.errors.map(e => `<div class="err">${esc(e)}</div>`).join("") + `</td>` +
+      `<td>${esc(t.assignee?.name)}</td>` +
+      `<td>${t.type ? `<span class="tag">${esc(t.type.name)}</span>` : "<span class=muted>по умолч.</span>"}</td>` +
+      `<td>${esc(t.priority?.name)}</td>` +
+      `<td>${dates}</td>` +
+      `<td>${links}</td>`;
+    tbody.appendChild(tr);
+  }
+  $("#preview").hidden = tasks.length === 0;
+  createBtn.disabled = toCreate === 0 || bad > 0;
+  createBtn.textContent = toCreate ? `Создать (${toCreate})` : "Создать";
+  setStatus(bad ? `Строк с ошибками: ${bad}. Исправьте, и кнопка станет активной.` : "", bad ? "err" : "muted");
+}
+
+function fmtDate(iso) {
+  const [y, m, d] = iso.split("-");
+  return `${d}.${m}.${y.slice(2)}`;
+}
+
+// ---------- создание ----------
+async function createAll() {
+  if (createBtn.disabled) return;
+  createBtn.disabled = true;
+  setStatus("Создаю задачи…");
+  try {
+    const res = await api("/api/create", { project: projectSel.value, text: input.value });
+    if (res.tasks) { renderPreview(res.tasks); return; }   // ошибки разбора
+    showResults(res.results || []);
+    if (res.ok) {
+      input.value = "";
+      localStorage.removeItem("lazyop.draft");
+      $("#preview").hidden = true;
+      createBtn.textContent = "Создать";
+      setStatus(`Готово: создано задач ${res.results.length}.`, "muted");
+    } else {
+      // Созданные строки заменяем на «#номер», чтобы повторная отправка не создала дубли.
+      const lines = input.value.split("\n");
+      for (const r of res.results || []) {
+        if (!r.id) continue;
+        const i = r.line_no - 1;
+        const indent = lines[i].match(/^\s*/)[0];
+        lines[i] = `${indent}#${r.id} // ${r.subject}`;
+      }
+      input.value = lines.join("\n");
+      clearTimeout(previewTimer);
+      await runPreview();
+      setStatus((res.error || "Часть операций не выполнена") +
+        ". Созданные строки заменены на #номер, повторная отправка создаст только остальное.", "err");
+    }
+  } catch (e) {
+    setStatus("Ошибка: " + e.message, "err");
+    createBtn.disabled = false;
+  }
+  input.focus();
+}
+
+function showResults(results) {
+  const tbody = $("#results tbody");
+  const stamp = new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const rows = results.map(r => {
+    const tr = document.createElement("tr");
+    if (!r.errors.length) tr.className = "ok";
+    tr.innerHTML =
+      `<td class="muted">${stamp}</td>` +
+      `<td>${r.id ? `<a href="${esc(r.url)}" target="_blank">#${r.id}</a>` : "—"}</td>` +
+      `<td>${esc(r.subject)}${r.errors.map(e => `<div class="err">${esc(e)}</div>`).join("")}</td>`;
+    return tr;
+  });
+  // Новые сверху
+  for (const tr of rows.reverse()) tbody.prepend(tr);
+  $("#results").hidden = false;
+}
+
+createBtn.addEventListener("click", createAll);
+
+// ---------- подсказки ----------
+// Определяем «токен» под курсором: @..., !..., тип:..., после:..., род:...
+function currentToken() {
+  const pos = input.selectionStart;
+  const before = input.value.slice(0, pos);
+  const m = before.match(/(\S*)$/);
+  const word = m ? m[1] : "";
+  return { word, start: pos - word.length, end: pos };
+}
+
+let searchTimer = null;
+function updateSuggest() {
+  const tok = currentToken();
+  const w = tok.word;
+  suggestToken = tok;
+  suggestions = [];
+  suggestIndex = 0;
+  if (!meta) return renderSuggest();
+
+  const low = w.toLowerCase();
+  const filterNames = (items, q) => {
+    q = q.toLowerCase();
+    return items.filter(i => i.name.toLowerCase().split(/\s+/).some(p => p.startsWith(q)) ||
+                             i.name.toLowerCase().includes(q)).slice(0, 8);
+  };
+
+  if (w.startsWith("@")) {
+    // Латинские имена ищем и по латинице, и по транслиту русского ввода.
+    const q = w.slice(1);
+    const list = q ? meta.users.filter(u => matchName(u.name, q)) : meta.users;
+    suggestions = list.slice(0, 8).map(u => ({ label: u.name, insert: "@" + lastWord(u.name) }));
+  } else if (w.startsWith("!")) {
+    suggestions = filterNames(meta.priorities, w.slice(1)).map(p => ({ label: p.name, insert: "!" + p.name.toLowerCase() }));
+  } else if (/^(тип|type):/i.test(w)) {
+    const q = w.split(":")[1];
+    suggestions = filterNames(meta.types, q).map(t => ({ label: t.name, insert: w.split(":")[0] + ":" + t.name.split(" ")[0].toLowerCase() }));
+  } else if (/^(после|after|род|parent):/i.test(low)) {
+    const [key, rest] = [w.slice(0, w.indexOf(":")), w.slice(w.indexOf(":") + 1)];
+    const q = rest.split(",").pop();
+    if (q.length >= 2 && q !== "^") {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(async () => {
+        try {
+          const found = await api(`/api/search?project=${projectSel.value}&q=${encodeURIComponent(q.replace(/^#/, ""))}`);
+          if (suggestToken !== tok) return;
+          const prefix = key + ":" + rest.slice(0, rest.length - q.length);
+          suggestions = found.map(f => ({ label: `#${f.id} ${f.subject}`, insert: prefix + f.id }));
+          renderSuggest();
+        } catch (e) { /* подсказка не критична */ }
+      }, 250);
+    }
+  }
+  renderSuggest();
+}
+
+// Сравнение имени с запросом с учётом транслитерации (как в парсере на сервере).
+const TR = {а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"e",ж:"zh",з:"z",и:"i",й:"y",к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",
+  р:"r",с:"s",т:"t",у:"u",ф:"f",х:"kh",ц:"ts",ч:"ch",ш:"sh",щ:"shch",ъ:"",ы:"y",ь:"",э:"e",ю:"yu",я:"ya"};
+function skeleton(s) {
+  s = [...s.toLowerCase()].map(c => TR[c] ?? c).join("");
+  for (const [a, b] of [["kh","h"],["ts","c"],["x","ks"],["j","y"],["y","i"],["ii","i"]]) s = s.split(a).join(b);
+  return s;
+}
+function matchName(name, q) {
+  const n = name.toLowerCase(), ql = q.toLowerCase();
+  if (n.includes(ql)) return true;
+  const sq = skeleton(q);
+  return skeleton(name).split(/\s+/).some(p => p.startsWith(sq));
+}
+function lastWord(name) {
+  const parts = name.trim().split(/\s+/);
+  return parts[parts.length - 1].toLowerCase();
+}
+
+function renderSuggest() {
+  suggestEl.innerHTML = "";
+  suggestions.forEach((s, i) => {
+    const c = document.createElement("span");
+    c.className = "chip" + (i === suggestIndex ? " active" : "");
+    c.textContent = s.label;
+    c.onmousedown = e => { e.preventDefault(); applySuggest(i); };
+    suggestEl.appendChild(c);
+  });
+}
+
+function applySuggest(i) {
+  const s = suggestions[i], tok = suggestToken;
+  if (!s || !tok) return;
+  const v = input.value;
+  input.value = v.slice(0, tok.start) + s.insert + " " + v.slice(tok.end);
+  const pos = tok.start + s.insert.length + 1;
+  input.setSelectionRange(pos, pos);
+  suggestions = [];
+  renderSuggest();
+  schedulePreview();
+}
+
+// ---------- клавиатура ----------
+input.addEventListener("input", () => { updateSuggest(); schedulePreview(); });
+input.addEventListener("click", updateSuggest);
+
+input.addEventListener("keydown", e => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    clearTimeout(previewTimer);
+    runPreview().then(createAll);
+    return;
+  }
+  if (suggestions.length) {
+    if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+      e.preventDefault(); applySuggest(suggestIndex); return;
+    }
+    if (e.key === "ArrowRight" && e.altKey) { suggestIndex = (suggestIndex + 1) % suggestions.length; renderSuggest(); e.preventDefault(); return; }
+    if (e.key === "ArrowLeft" && e.altKey) { suggestIndex = (suggestIndex - 1 + suggestions.length) % suggestions.length; renderSuggest(); e.preventDefault(); return; }
+    if (e.key === "Escape") { suggestions = []; renderSuggest(); return; }
+  }
+  if (e.key === "Tab") {
+    // Tab/Shift+Tab — отступ строки (делает подзадачу)
+    e.preventDefault();
+    const v = input.value, pos = input.selectionStart;
+    const lineStart = v.lastIndexOf("\n", pos - 1) + 1;
+    if (e.shiftKey) {
+      if (v.slice(lineStart, lineStart + 2) === "  ") {
+        input.value = v.slice(0, lineStart) + v.slice(lineStart + 2);
+        input.setSelectionRange(Math.max(lineStart, pos - 2), Math.max(lineStart, pos - 2));
+      }
+    } else {
+      input.value = v.slice(0, lineStart) + "  " + v.slice(lineStart);
+      input.setSelectionRange(pos + 2, pos + 2);
+    }
+    schedulePreview();
+  }
+});
+
+// ---------- календарь для строки под курсором ----------
+// Ключи сроков те же, что понимает парсер: с:/start:/от: и до:/due:/срок:
+const DATE_KEYS = /(^|\s)(с|start|от|до|due|срок):(\S+)/gi;
+function lineDateToIso(v) {
+  const m = v.match(/^(\d{1,2})\.(\d{1,2})(?:\.(\d{2}|\d{4}))?$/);
+  if (!m) return null;
+  let y = m[3] ? +m[3] : new Date().getFullYear();
+  if (y < 100) y += 2000;
+  return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+function isoToLine(iso) {
+  const [y, m, d] = iso.split("-");
+  return `${d}.${m}.${y.slice(2)}`;
+}
+function openLineDates() {
+  if (input.disabled) return;
+  const pos = input.selectionStart, v = input.value;
+  const ls = v.lastIndexOf("\n", pos - 1) + 1;
+  let le = v.indexOf("\n", pos); if (le < 0) le = v.length;
+  const line = v.slice(ls, le);
+  // описание после « // » не трогаем
+  const cut = line.indexOf(" // ");
+  const head = cut >= 0 ? line.slice(0, cut) : line, tail = cut >= 0 ? line.slice(cut) : "";
+  if (!head.trim()) { setStatus("Поставьте курсор на строку с задачей.", "err"); return; }
+  let start = null, due = null;
+  for (const m of head.matchAll(DATE_KEYS)) {
+    const k = m[2].toLowerCase(), iso = lineDateToIso(m[3]);
+    if (["до", "due", "срок"].includes(k)) due = iso; else start = iso;
+  }
+  DatePicker.open({
+    anchor: $("#datesBtn"), start, due, title: "Сроки: " + head.trim().slice(0, 60),
+    onApply: (s, d) => {
+      let h = head.replace(DATE_KEYS, "$1").replace(/\s+$/, "");
+      if (s) h += " с:" + isoToLine(s);
+      if (d) h += " до:" + isoToLine(d);
+      input.value = v.slice(0, ls) + h + tail + v.slice(le);
+      const p = ls + h.length;
+      input.focus();
+      input.setSelectionRange(p, p);
+      schedulePreview();
+    },
+  });
+}
+$("#datesBtn").addEventListener("click", openLineDates);
+input.addEventListener("keydown", e => { if (e.altKey && e.code === "KeyD") { e.preventDefault(); openLineDates(); } });
+
+init();
+</script>
+</body>
+</html>
