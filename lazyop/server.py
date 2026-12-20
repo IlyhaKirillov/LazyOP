@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .board import build_board, copy_body, new_body, normalize_wp, people_links
+from .board import build_board, copy_body, new_body, normalize_relation, normalize_wp, people_links
 from .op_client import OpenProjectClient, OpenProjectError
 from .parser import parse
 
@@ -85,7 +85,10 @@ class App:
 
     def avatar(self, user_id: int):
         if user_id not in self._avatars:
-            self._avatars[user_id] = self.client.avatar(user_id)
+            try:
+                self._avatars[user_id] = self.client.avatar(user_id)
+            except OpenProjectError:
+                return None   # временная ошибка: не запоминаем, при следующем показе попробуем снова
         return self._avatars[user_id]
 
     def meta(self, project_id: int, refresh=False):
@@ -216,6 +219,22 @@ class App:
         if wp.get("_links", {}).get("children"):
             raise ValueError("внутри есть задачи — сначала перенесите или удалите их")
         self.client.delete_work_package(int(body["id"]))
+        return {"ok": True}
+
+    # Связи, которые можно провести стрелкой на схеме (остальные типы OP только показываем)
+    REL_TYPES = ("precedes", "follows", "blocks", "blocked", "relates")
+
+    def add_relation(self, body: dict):
+        """Новая связь «from <type> to». Возвращает её в том же виде, что и /api/board."""
+        a, b, rtype = int(body["from"]), int(body["to"]), body.get("type")
+        if rtype not in self.REL_TYPES:
+            raise ValueError("неизвестный тип связи")
+        if a == b:
+            raise ValueError("задачу нельзя связать с самой собой")
+        return {"relation": normalize_relation(self.client.create_relation(a, b, rtype))}
+
+    def delete_relation(self, body: dict):
+        self.client.delete_relation(int(body["id"]))
         return {"ok": True}
 
     def _norm(self, project_id, wp):
@@ -446,6 +465,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._guard(set_parent)
         if self.path == "/api/delete":
             return self._guard(lambda: app.delete(self._json_body()))
+        if self.path == "/api/add_relation":
+            return self._guard(lambda: app.add_relation(self._json_body()))
+        if self.path == "/api/delete_relation":
+            return self._guard(lambda: app.delete_relation(self._json_body()))
         if self.path == "/api/options":
             return self._guard(lambda: app.options(self._json_body()))
         if self.path == "/api/set_fields":

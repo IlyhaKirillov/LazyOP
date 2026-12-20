@@ -56,7 +56,9 @@ LazyOP/
 | `POST /api/create_one` | одна задача из черновика (board.new_body), ручной режим сроков |
 | `POST /api/set_parent` | перенос в другую фазу / на верхний уровень (PATCH parent, номер тот же) |
 | `POST /api/delete` | удаление навсегда; задачу с детьми сервер не удаляет |
-| `GET /avatar/ID` | аватарка пользователя (картинка); переадресацию на Gravatar сервер идёт сам, без токена; нет — 404 |
+| `POST /api/add_relation` | новая связь `{from, to, type}`; type: precedes, follows, blocks, blocked, relates |
+| `POST /api/delete_relation` | удалить связь по id (задачи не меняются) |
+| `GET /avatar/ID` | аватарка пользователя (картинка); переадресации сервер проходит сам, токен — только своему OpenProject (вложение), на Gravatar — без него; нет — 404 |
 | `GET /api/board?project=ID` | все задачи проекта (с закрытыми) и их связи |
 | `POST /api/set_dates` | сроки и режим планирования одной задачи (PATCH с lockVersion) |
 | `POST /api/options` | допустимые статусы задачи (POST /work_packages/{id}/form, ничего не сохраняет) и приоритеты |

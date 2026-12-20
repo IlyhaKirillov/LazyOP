@@ -151,37 +151,42 @@ class OpenProjectClient:
         return uniq
 
     def avatar(self, user_id: int):
-        """Картинка аватарки: (content_type, bytes) или None, если её нет.
+        """Картинка аватарки: (content_type, bytes) или None, если её точно нет (404).
 
-        /api/v3/users/{id}/avatar отвечает переадресацией (у BRT — на Gravatar). Переадресацию идём
-        сами и без заголовка Authorization, чтобы токен не ушёл на чужой сайт.
+        /api/v3/users/{id}/avatar отвечает переадресацией: на Gravatar или, если картинку загрузили
+        в сам OpenProject, на вложение на нашем же сервере. Переадресации проходим сами, по одной,
+        и заголовок Authorization отправляем только своему серверу — чтобы токен не ушёл на чужой сайт
+        (стандартный urllib при переадресации переносит его куда угодно).
+        Временная ошибка (нет связи, 5xx) — OpenProjectError: такой ответ не запоминаем.
         """
         class _NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self, *args, **kwargs):
                 return None
 
         opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=self._ssl))
-        req = urllib.request.Request(f"{self.base_url}/api/v3/users/{int(user_id)}/avatar")
-        req.add_header("Authorization", self._auth)
-        try:
-            with opener.open(req, timeout=self.timeout) as resp:
-                ctype = resp.headers.get("Content-Type", "")
-                return (ctype, resp.read(2_000_000)) if ctype.startswith("image/") else None
-        except urllib.error.HTTPError as e:
-            location = e.headers.get("Location") if 300 <= e.code < 400 else None
-            if not location:
+        own = urllib.parse.urlsplit(self.base_url)
+        url = f"{self.base_url}/api/v3/users/{int(user_id)}/avatar"
+        for _ in range(4):   # не больше трёх переадресаций
+            dst = urllib.parse.urlsplit(url)
+            if dst.scheme != "https" and (dst.scheme, dst.netloc) != (own.scheme, own.netloc):
                 return None
-        except urllib.error.URLError:
-            return None
-        location = urllib.parse.urljoin(self.base_url + "/", location)
-        if not location.startswith("https://"):
-            return None
-        try:
-            with urllib.request.urlopen(location, timeout=self.timeout, context=self._ssl) as resp:
-                ctype = resp.headers.get("Content-Type", "")
-                return (ctype, resp.read(2_000_000)) if ctype.startswith("image/") else None
-        except (urllib.error.HTTPError, urllib.error.URLError):
-            return None   # у Gravatar default=404: аватарки нет
+            req = urllib.request.Request(url)
+            if (dst.scheme, dst.netloc) == (own.scheme, own.netloc):
+                req.add_header("Authorization", self._auth)
+            try:
+                with opener.open(req, timeout=self.timeout) as resp:
+                    ctype = resp.headers.get("Content-Type", "")
+                    return (ctype, resp.read(2_000_000)) if ctype.startswith("image/") else None
+            except urllib.error.HTTPError as e:
+                if 300 <= e.code < 400 and e.headers.get("Location"):
+                    url = urllib.parse.urljoin(url, e.headers["Location"])
+                    continue
+                if e.code in (401, 403, 404, 410):
+                    return None   # у Gravatar default=404: картинки нет
+                raise OpenProjectError(e.code, "аватарка недоступна") from None
+            except urllib.error.URLError as e:
+                raise OpenProjectError(0, f"нет связи: {e.reason}") from None
+        return None
 
     def get_work_package(self, wp_id: int):
         return self._request("GET", f"/api/v3/work_packages/{wp_id}")
@@ -277,6 +282,10 @@ class OpenProjectClient:
         """from_id <rel_type> to_id. Для follows: from_id начинается после to_id."""
         body = {"type": rel_type, "_links": {"to": {"href": f"/api/v3/work_packages/{to_id}"}}}
         return self._request("POST", f"/api/v3/work_packages/{from_id}/relations", body=body)
+
+    def delete_relation(self, rel_id: int):
+        """Удалить связь. Сами задачи не меняются."""
+        return self._request("DELETE", f"/api/v3/relations/{int(rel_id)}")
 
     def work_package_url(self, wp_id: int) -> str:
         return f"{self.base_url}/work_packages/{wp_id}"
