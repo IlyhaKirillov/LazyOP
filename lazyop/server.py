@@ -417,6 +417,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(502, {"error": f"OpenProject: {e.message}", "status": e.status})
         except (ValueError, KeyError) as e:
             self._send(400, {"error": f"неверный запрос: {e}"})
+        except Exception as e:  # noqa: BLE001 — иначе соединение рвётся и в окне только «Failed to fetch»
+            sys.stderr.write(f"[LazyOP] ошибка обработчика: {e!r}\n")
+            self._send(500, {"error": f"внутренняя ошибка LazyOP: {type(e).__name__}: {e}"})
 
     # ---------- маршруты ----------
 

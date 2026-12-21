@@ -1,0 +1,414 @@
+// Приветствие для новых пользователей: короткие анимированные шаги «как пользоваться».
+// Показывается само при первом запуске (нет следов работы в localStorage), потом — из настроек ⚙.
+// Анимации — только CSS (requestAnimationFrame в скрытом окне WebView не приходит).
+(function () {
+  "use strict";
+  const DONE = "lazyop.tourDone";
+
+  const css = `
+  .tr-bg { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center;
+    background: rgba(8, 14, 24, .62); }
+  .tr { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; background: var(--card);
+    color: var(--text); border-radius: 14px; box-shadow: 0 18px 60px rgba(0,0,0,.45); border-top: 4px solid var(--brt-orange);
+    display: flex; flex-direction: column; }
+  .tr-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px 4px; }
+  .tr-head h2 { margin: 0; font-size: 19px; flex: 1; }
+  .tr-step { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .tr-x { border: 0; background: transparent; color: var(--muted); font-size: 22px; cursor: pointer; line-height: 1; padding: 2px 6px; border-radius: 6px; }
+  .tr-x:hover { color: var(--text); background: var(--chip); }
+  .tr-stage { position: relative; width: 600px; max-width: calc(100% - 36px); height: 260px; margin: 10px auto 0; border-radius: 10px; overflow: hidden;
+    background: var(--bg); border: 1px solid var(--line);
+    background-image: radial-gradient(color-mix(in srgb, var(--muted) 35%, transparent) 1px, transparent 1px); background-size: 16px 16px; }
+  .tr-text { padding: 12px 18px 4px; font-size: 14px; line-height: 1.55; min-height: 92px; }
+  .tr-text p { margin: 0 0 6px; }
+  .tr-text kbd { font: 600 12px/1 inherit; font-family: inherit; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line);
+    background: var(--chip); }
+  .tr-foot { display: flex; align-items: center; gap: 10px; padding: 10px 18px 16px; }
+  .tr-dots { flex: 1; display: flex; gap: 6px; }
+  .tr-dot { width: 9px; height: 9px; border-radius: 50%; border: 0; padding: 0; background: var(--line); cursor: pointer; }
+  .tr-dot.on { background: var(--brt-orange); }
+  .tr-foot button.tr-btn { padding: 7px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); color: var(--text);
+    font: inherit; cursor: pointer; }
+  .tr-foot button.tr-btn:disabled { opacity: .4; cursor: default; }
+  .tr-foot button.tr-go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .tr-foot button.tr-go:hover { background: var(--accent-hover); }
+
+  /* детали макета */
+  .tr-stage * { box-sizing: border-box; }
+  .tr-a { position: absolute; }
+  .tr-tile { position: absolute; width: 128px; height: 58px; border-radius: 8px; background: var(--card); border: 1px solid var(--line);
+    border-left: 4px solid var(--brt-blue-mid); padding: 6px 8px; font-size: 11px; box-shadow: var(--shadow); }
+  .tr-tile b { display: block; font-size: 11.5px; margin-bottom: 3px; }
+  .tr-tile i { font-style: normal; color: var(--muted); }
+  .tr-frame { position: absolute; border: 1.5px solid var(--brt-orange); border-radius: 10px;
+    background: color-mix(in srgb, var(--brt-orange) 7%, transparent); }
+  .tr-frame > .tr-ft { position: absolute; top: 5px; left: 9px; font-size: 11.5px; font-weight: 700; }
+  .tr-frame > .tr-ft small { color: var(--brt-orange); font-weight: 700; margin-left: 4px; font-size: 9.5px; }
+  .tr-menu { position: absolute; width: 150px; background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.28); padding: 4px; font-size: 11.5px; }
+  .tr-menu div { padding: 5px 8px; border-radius: 5px; }
+  .tr-menu .sep { height: 1px; padding: 0; margin: 3px 4px; background: var(--line); }
+  .tr-panel { position: absolute; right: 0; top: 0; bottom: 0; width: 196px; background: var(--card); border-left: 1px solid var(--line);
+    padding: 10px; font-size: 11px; }
+  .tr-panel h5 { margin: 0 0 6px; font-size: 12.5px; }
+  .tr-panel .lbl { color: var(--muted); font-size: 9.5px; text-transform: uppercase; letter-spacing: .04em; margin: 8px 0 3px; }
+  .tr-box { border: 1px solid var(--line); background: var(--chip); border-radius: 7px; padding: 4px 7px; }
+  .tr-btnm { display: inline-block; background: var(--accent); color: #fff; border-radius: 6px; padding: 4px 8px; font-size: 10.5px; font-weight: 600; }
+  .tr-confirm { border: 1px solid var(--brt-orange); border-radius: 8px; padding: 6px 7px; margin-top: 8px;
+    background: color-mix(in srgb, var(--brt-orange) 9%, transparent); }
+  .tr-cur { position: absolute; left: 0; top: 0; width: 18px; height: 22px; z-index: 50; pointer-events: none;
+    filter: drop-shadow(0 1px 1px rgba(0,0,0,.5)); }
+  .tr-click { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%;
+    border: 2px solid var(--brt-orange); opacity: 0; z-index: 49; }
+  .tr-cap { position: absolute; left: 10px; bottom: 8px; font-size: 11px; color: var(--muted); }
+  .tr-key { position: absolute; padding: 3px 8px; border-radius: 6px; background: var(--card); border: 1px solid var(--line);
+    font-size: 11px; font-weight: 700; box-shadow: var(--shadow); opacity: 0; }
+
+  /* у каждого шага свой цикл; D — длительность */
+  .tr-stage { --D: 7s; }
+  .tr-stage .tr-anim, .tr-stage .tr-cur, .tr-stage .tr-click { animation-duration: var(--D); animation-iteration-count: infinite;
+    animation-timing-function: ease-in-out; animation-fill-mode: both; }
+
+  /* 0 — привет */
+  @keyframes tr0-in { 0%,8% { opacity: 0; transform: translateY(8px); } 18%,90% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  .s0 .tr-anim { animation-name: tr0-in; }
+  .s0 .d1 { animation-delay: 0s; } .s0 .d2 { animation-delay: -.5s; } .s0 .d3 { animation-delay: -1s; }
+  @keyframes tr0-arrow { 0%,30% { stroke-dashoffset: 160; } 55%,90% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+  .s0 path.tr-anim { animation-name: tr0-arrow; stroke-dasharray: 160; }
+
+  /* 1 — проект */
+  @keyframes tr1-cur { 0% { transform: translate(60px,200px); } 22% { transform: translate(300px,30px); } 30% { transform: translate(300px,30px); }
+    45% { transform: translate(300px,86px); } 55%,100% { transform: translate(300px,86px); } }
+  @keyframes tr1-click { 0%,27% { opacity: 0; transform: translate(305px,35px) scale(.4); } 30% { opacity: 1; } 36%,100% { opacity: 0; transform: translate(305px,35px) scale(1.4); } }
+  @keyframes tr1-click2 { 0%,50% { opacity: 0; transform: translate(305px,91px) scale(.4); } 53% { opacity: 1; } 60%,100% { opacity: 0; transform: translate(305px,91px) scale(1.4); } }
+  @keyframes tr1-dd { 0%,29% { opacity: 0; transform: translateY(-6px); } 33%,53% { opacity: 1; transform: none; } 57%,100% { opacity: 0; } }
+  @keyframes tr1-hl { 0%,42% { background: transparent; } 45%,100% { background: color-mix(in srgb, var(--accent) 25%, transparent); } }
+  @keyframes tr1-name { 0%,55% { opacity: 0; } 58%,100% { opacity: 1; } }
+  @keyframes tr1-board { 0%,58% { opacity: 0; transform: translateY(10px); } 70%,95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  .s1 .tr-cur { animation-name: tr1-cur; } .s1 .c1 { animation-name: tr1-click; } .s1 .c2 { animation-name: tr1-click2; }
+  .s1 .dd { animation-name: tr1-dd; } .s1 .hl { animation-name: tr1-hl; } .s1 .nm { animation-name: tr1-name; } .s1 .bd { animation-name: tr1-board; }
+
+  /* 2 — ПКМ: фаза и задача */
+  @keyframes tr2-cur { 0% { transform: translate(380px,210px); } 14%,20% { transform: translate(120px,90px); } 30%,36% { transform: translate(140px,104px); }
+    50%,56% { transform: translate(424px,166px); } 70%,100% { transform: translate(424px,166px); } }
+  @keyframes tr2-click { 0%,17% { opacity: 0; transform: translate(122px,92px) scale(.4); } 20% { opacity: 1; } 26%,100% { opacity: 0; transform: translate(122px,92px) scale(1.4); } }
+  @keyframes tr2-click2 { 0%,33% { opacity: 0; transform: translate(142px,106px) scale(.4); } 36% { opacity: 1; } 42%,100% { opacity: 0; transform: translate(142px,106px) scale(1.4); } }
+  @keyframes tr2-click3 { 0%,53% { opacity: 0; transform: translate(426px,168px) scale(.4); } 56% { opacity: 1; } 62%,100% { opacity: 0; transform: translate(426px,168px) scale(1.4); } }
+  @keyframes tr2-menu { 0%,19% { opacity: 0; transform: scale(.9); } 22%,37% { opacity: 1; transform: none; } 40%,100% { opacity: 0; } }
+  @keyframes tr2-hl { 0%,30% { background: transparent; } 32%,100% { background: color-mix(in srgb, var(--accent) 25%, transparent); } }
+  @keyframes tr2-draft { 0%,38% { opacity: 0; } 42%,95% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes tr2-solid { 0%,56% { border-style: dashed; border-color: var(--muted); background: transparent; }
+    60%,100% { border-style: solid; border-color: var(--brt-orange); background: color-mix(in srgb, var(--brt-orange) 7%, transparent); } }
+  @keyframes tr2-badge { 0%,56% { opacity: 1; } 60%,100% { opacity: 0; } }
+  @keyframes tr2-num { 0%,58% { opacity: 0; } 62%,100% { opacity: 1; } }
+  @keyframes tr2-panel { 0%,40% { opacity: 0; transform: translateX(14px); } 45%,95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  .s2 .tr-cur { animation-name: tr2-cur; } .s2 .c1 { animation-name: tr2-click; } .s2 .c2 { animation-name: tr2-click2; } .s2 .c3 { animation-name: tr2-click3; }
+  .s2 .menu { animation-name: tr2-menu; } .s2 .hl { animation-name: tr2-hl; } .s2 .draft { animation-name: tr2-draft; }
+  .s2 .solid { animation-name: tr2-solid; } .s2 .badge { animation-name: tr2-badge; } .s2 .num { animation-name: tr2-num; }
+  .s2 .pn { animation-name: tr2-panel; }
+
+  /* 3 — задача в фазу */
+  @keyframes tr3-cur { 0% { transform: translate(300px,230px); } 15% { transform: translate(60px,196px); } 22% { transform: translate(60px,196px); }
+    55% { transform: translate(330px,96px); } 62%,100% { transform: translate(330px,96px); } }
+  @keyframes tr3-tile { 0%,22% { transform: translate(20px,176px); box-shadow: var(--shadow); }
+    25% { transform: translate(20px,172px) rotate(-1.5deg); box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+    55% { transform: translate(290px,72px) rotate(-1.5deg); box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+    60%,100% { transform: translate(290px,76px); box-shadow: var(--shadow); } }
+  @keyframes tr3-frame { 0%,40% { box-shadow: none; } 45%,58% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); } 62%,100% { box-shadow: none; } }
+  @keyframes tr3-conf { 0%,60% { opacity: 0; transform: translateY(6px); } 65%,95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  .s3 .tr-cur { animation-name: tr3-cur; } .s3 .mv { animation-name: tr3-tile; } .s3 .fr { animation-name: tr3-frame; } .s3 .conf { animation-name: tr3-conf; }
+
+  /* 4 — сроки и люди */
+  @keyframes tr4-cur { 0% { transform: translate(200px,220px); } 10%,14% { transform: translate(420px,56px); }
+    24%,27% { transform: translate(408px,128px); } 34%,37% { transform: translate(330px,164px); }
+    50%,53% { transform: translate(420px,140px); } 62%,65% { transform: translate(312px,186px); } 80%,100% { transform: translate(312px,186px); } }
+  @keyframes tr4-cal { 0%,13% { opacity: 0; transform: translateY(-6px); } 16%,42% { opacity: 1; transform: none; } 46%,100% { opacity: 0; } }
+  @keyframes tr4-d1 { 0%,25% { background: transparent; color: inherit; } 27%,100% { background: var(--accent); color: #fff; } }
+  @keyframes tr4-d2 { 0%,35% { background: transparent; color: inherit; } 37%,100% { background: var(--accent); color: #fff; } }
+  @keyframes tr4-rng { 0%,35% { background: transparent; } 37%,100% { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+  @keyframes tr4-dates { 0%,42% { opacity: 0; } 45%,100% { opacity: 1; } }
+  @keyframes tr4-old { 0%,42% { opacity: 1; } 45%,100% { opacity: 0; } }
+  @keyframes tr4-pp { 0%,52% { opacity: 0; transform: translateY(-6px); } 55%,72% { opacity: 1; transform: none; } 76%,100% { opacity: 0; } }
+  @keyframes tr4-chk { 0%,63% { background: transparent; } 65%,100% { background: var(--accent); } }
+  @keyframes tr4-chip { 0%,72% { opacity: 0; transform: scale(.6); } 76%,100% { opacity: 1; transform: none; } }
+  @keyframes tr4-conf { 0%,76% { opacity: 0; } 80%,96% { opacity: 1; } 100% { opacity: 0; } }
+  .s4 .tr-cur { animation-name: tr4-cur; } .s4 .cal { animation-name: tr4-cal; } .s4 .d1 { animation-name: tr4-d1; } .s4 .d2 { animation-name: tr4-d2; }
+  .s4 .rng { animation-name: tr4-rng; } .s4 .nd { animation-name: tr4-dates; } .s4 .od { animation-name: tr4-old; }
+  .s4 .pp { animation-name: tr4-pp; } .s4 .chk { animation-name: tr4-chk; } .s4 .chip2 { animation-name: tr4-chip; } .s4 .conf { animation-name: tr4-conf; }
+  .s4 .tr-click.c1 { animation-name: tr4-k1; } @keyframes tr4-k1 { 0%,11% { opacity: 0; transform: translate(422px,58px) scale(.4); } 13% { opacity: 1; } 19%,100% { opacity: 0; transform: translate(422px,58px) scale(1.4); } }
+  .s4 .tr-click.c2 { animation-name: tr4-k2; } @keyframes tr4-k2 { 0%,49% { opacity: 0; transform: translate(422px,142px) scale(.4); } 51% { opacity: 1; } 57%,100% { opacity: 0; transform: translate(422px,142px) scale(1.4); } }
+
+  /* 5 — связи */
+  @keyframes tr5-cur { 0% { transform: translate(120px,220px); } 15% { transform: translate(150px,60px); } 24%,28% { transform: translate(184px,86px); }
+    58% { transform: translate(330px,150px); } 64%,100% { transform: translate(330px,150px); } }
+  @keyframes tr5-dot { 0%,12% { opacity: 0; } 16%,60% { opacity: 1; } 66%,100% { opacity: 0; } }
+  @keyframes tr5-line { 0%,28% { stroke-dashoffset: 260; opacity: 1; } 58% { stroke-dashoffset: 0; opacity: 1; } 60%,100% { stroke-dashoffset: 0; opacity: 0; } }
+  @keyframes tr5-arrow { 0%,58% { opacity: 0; } 62%,96% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes tr5-glow { 0%,40% { box-shadow: var(--shadow); } 46%,60% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); } 64%,100% { box-shadow: var(--shadow); } }
+  @keyframes tr5-dlg { 0%,62% { opacity: 0; transform: translateY(6px); } 66%,96% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  .s5 .tr-cur { animation-name: tr5-cur; } .s5 .dot { animation-name: tr5-dot; } .s5 .ln { animation-name: tr5-line; stroke-dasharray: 260; }
+  .s5 .ar { animation-name: tr5-arrow; } .s5 .tg { animation-name: tr5-glow; } .s5 .dlg { animation-name: tr5-dlg; }
+
+  /* 6 — двигать плитки и схему */
+  @keyframes tr6-cur { 0% { transform: translate(300px,230px); } 10%,14% { transform: translate(90px,96px); } 36%,40% { transform: translate(300px,156px); }
+    52%,70% { transform: translate(400px,214px); } 84%,100% { transform: translate(340px,190px); } }
+  @keyframes tr6-tile { 0%,14% { transform: translate(52px,72px); } 36%,100% { transform: translate(262px,132px); } }
+  @keyframes tr6-frame { 0%,20% { width: 200px; height: 130px; } 36%,100% { width: 420px; height: 178px; } }
+  @keyframes tr6-zoom { 0%,52% { transform: scale(1) translate(0,0); } 62%,70% { transform: scale(.82) translate(0,0); } 84%,100% { transform: scale(.82) translate(-40px,-14px); } }
+  @keyframes tr6-k { 0%,50% { opacity: 0; } 54%,68% { opacity: 1; } 72%,100% { opacity: 0; } }
+  @keyframes tr6-k2 { 0%,70% { opacity: 0; } 74%,90% { opacity: 1; } 94%,100% { opacity: 0; } }
+  .s6 .tr-cur { animation-name: tr6-cur; } .s6 .mv { animation-name: tr6-tile; } .s6 .grow { animation-name: tr6-frame; }
+  .s6 .zm { animation-name: tr6-zoom; transform-origin: 0 0; } .s6 .k1 { animation-name: tr6-k; } .s6 .k2 { animation-name: tr6-k2; }
+
+  /* 7 — несколько задач и % */
+  @keyframes tr7-cur { 0% { transform: translate(200px,230px); } 12%,15% { transform: translate(80px,70px); } 28%,31% { transform: translate(80px,150px); }
+    48%,100% { transform: translate(470px,94px); } }
+  @keyframes tr7-s1 { 0%,13% { outline: 0 solid transparent; } 15%,96% { outline: 2px solid var(--accent); } 100% { outline: 0 solid transparent; } }
+  @keyframes tr7-s2 { 0%,29% { outline: 0 solid transparent; } 31%,96% { outline: 2px solid var(--accent); } 100% { outline: 0 solid transparent; } }
+  @keyframes tr7-ctrl { 0%,8% { opacity: 0; } 12%,34% { opacity: 1; } 38%,100% { opacity: 0; } }
+  @keyframes tr7-pn { 0%,30% { opacity: 0; } 34%,96% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes tr7-bar { 0%,50% { width: 10%; background: #d9534f; } 65% { width: 45%; background: #e0a03a; } 80%,96% { width: 80%; background: #6fbf4a; } 100% { width: 80%; } }
+  @keyframes tr7-wheel { 0%,48% { opacity: 0; } 52%,82% { opacity: 1; } 86%,100% { opacity: 0; } }
+  @keyframes tr7-conf { 0%,80% { opacity: 0; } 84%,96% { opacity: 1; } 100% { opacity: 0; } }
+  .s7 .tr-cur { animation-name: tr7-cur; } .s7 .t1 { animation-name: tr7-s1; } .s7 .t2 { animation-name: tr7-s2; } .s7 .ctrl { animation-name: tr7-ctrl; }
+  .s7 .pn { animation-name: tr7-pn; } .s7 .bar { animation-name: tr7-bar; } .s7 .wh { animation-name: tr7-wheel; } .s7 .conf { animation-name: tr7-conf; }
+
+  /* 8 — настройки */
+  @keyframes tr8-cur { 0% { transform: translate(200px,200px); } 22%,100% { transform: translate(570px,20px); } }
+  @keyframes tr8-k { 0%,20% { opacity: 0; transform: translate(573px,22px) scale(.4); } 23% { opacity: 1; } 30%,100% { opacity: 0; transform: translate(573px,22px) scale(1.4); } }
+  @keyframes tr8-win { 0%,24% { opacity: 0; transform: translateY(8px); } 30%,95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes tr8-row { 0%,30% { opacity: 0; transform: translateX(-6px); } 40%,95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  .s8 .tr-cur { animation-name: tr8-cur; } .s8 .tr-click { animation-name: tr8-k; } .s8 .win { animation-name: tr8-win; }
+  .s8 .row { animation-name: tr8-row; }
+  .s8 .r2 { animation-delay: .25s; } .s8 .r3 { animation-delay: .5s; } .s8 .r4 { animation-delay: .75s; } .s8 .r5 { animation-delay: 1s; }
+  `;
+
+  const CUR = `<svg class="tr-cur" viewBox="0 0 18 22"><path d="M1 1 L1 17 L5.5 13 L8.5 20 L11 19 L8 12 L14 12 Z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+  const tile = (x, y, name, sub, cls = "", extra = "") =>
+    `<div class="tr-tile ${cls}" style="left:${x}px;top:${y}px;${extra}"><b>${name}</b><i>${sub}</i></div>`;
+
+  const STEPS = [
+    {
+      title: "Добро пожаловать в LazyOP",
+      stage: `<div class="s0">
+        <div class="tr-frame tr-anim d1" style="left:40px;top:34px;width:300px;height:190px"><div class="tr-ft">Плата BMS<small>ФАЗА</small></div></div>
+        ${tile(60, 70, "Схема", "10.01 – 15.01", "tr-anim d2")}
+        ${tile(196, 140, "Разводка", "16.01 – 24.01", "tr-anim d3")}
+        <svg class="tr-a" style="left:0;top:0" width="560" height="260"><path class="tr-anim" d="M188 99 C 230 99, 200 169, 196 169" fill="none" stroke="var(--brt-blue-light)" stroke-width="2"/></svg>
+        <div class="tr-panel tr-anim d2" style="width:180px"><h5>Разводка</h5><div class="lbl">Статус</div><div class="tr-box">Открыта</div>
+          <div class="lbl">Сроки</div><div class="tr-box">16.01 – 24.01</div><div class="lbl">Исполнитель</div><div class="tr-box">Иван Тестов</div></div>
+      </div>`,
+      text: `<p>LazyOP — быстрый способ работать с OpenProject команды: фазы и задачи видны схемой, сроки, люди и связи меняются прямо на ней.</p>
+        <p>Всё, что вы меняете, уходит в OpenProject <b>только после подтверждения</b> — кнопки «Создать» или «Сохранить в OpenProject». Дальше — по шагу на каждый инструмент.</p>`,
+    },
+    {
+      title: "Выбор проекта",
+      stage: `<div class="s1">
+        <div class="tr-a" style="left:0;top:0;right:0;height:46px;background:var(--header);color:var(--header-text);display:flex;align-items:center;gap:10px;padding:0 14px;font-size:12px">
+          <b>LazyOP</b><span style="opacity:.8">Конструктор работ</span>
+          <span class="tr-a" style="left:230px;top:10px;width:180px;height:26px;border-radius:6px;background:var(--field);color:var(--text);padding:5px 9px;font-size:11.5px">
+            <span class="tr-anim nm" style="position:absolute;left:9px;top:5px">Electrics &amp; Electronics</span>
+            <span style="position:absolute;right:8px;top:5px">▾</span></span></div>
+        <div class="tr-menu tr-anim dd" style="left:230px;top:40px;width:180px">
+          <div style="color:var(--muted);font-size:10px">BRT-9D SC</div><div>Chassis</div><div class="tr-anim hl">Electrics &amp; Electronics</div><div>Mechatronics</div></div>
+        <div class="tr-anim bd">
+          <div class="tr-frame" style="left:30px;top:96px;width:250px;height:140px"><div class="tr-ft">Плата BMS<small>ФАЗА</small></div></div>
+          ${tile(48, 128, "Схема", "10.01 – 15.01")} ${tile(320, 110, "Заказ компонентов", "16.01 – 28.01")}</div>
+        <div class="tr-click c1"></div><div class="tr-click c2"></div>${CUR}
+      </div>`,
+      text: `<p>Проект выбирается вверху, в списке рядом с поиском. Подпроекты сгруппированы под своим родителем. LazyOP запомнит выбор и в следующий раз откроет тот же проект.</p>
+        <p>Поиск <kbd>Ctrl</kbd>+<kbd>F</kbd> ищет задачу или фазу по названию или номеру во всём OpenProject.</p>`,
+    },
+    {
+      title: "Фаза и задача — правой кнопкой мыши",
+      stage: `<div class="s2">
+        <div class="tr-menu tr-anim menu" style="left:122px;top:92px;width:190px">
+          <div class="tr-anim hl">Создать фазу</div><div>Создать задачу</div><div>Создать контрольную точку</div><div>Создать мероприятие</div>
+          <div class="sep"></div><div style="color:var(--muted)">Вставить</div></div>
+        <div class="tr-frame tr-anim draft solid" style="left:40px;top:60px;width:250px;height:150px;border-width:1.5px">
+          <div class="tr-ft">Новая фаза <small class="tr-anim badge" style="color:var(--muted)">ЧЕРНОВИК</small><small class="tr-anim num">#6101</small></div></div>
+        <div class="tr-panel tr-anim pn"><h5>Новая фаза</h5><div class="lbl">Название</div><div class="tr-box">Плата BMS</div>
+          <div class="lbl">Сроки</div><div class="tr-box">10.01 – 31.01</div>
+          <div style="margin-top:12px;position:absolute;left:10px;top:150px"><span class="tr-btnm">Создать</span> <span class="tr-box" style="display:inline-block">Отмена</span></div></div>
+        <div class="tr-click c1"></div><div class="tr-click c2"></div><div class="tr-click c3"></div>${CUR}
+        <div class="tr-cap">ПКМ по пустому месту → «Создать фазу» → черновик → «Создать»</div>
+      </div>`,
+      text: `<p>Нажмите <b>правой кнопкой</b> по пустому месту схемы и выберите, что создать: фазу, задачу, контрольную точку или мероприятие. Правой кнопкой <b>по фазе</b> — новая задача появится сразу внутри неё.</p>
+        <p>Сначала это <b>черновик</b> (пунктир) — он есть только в LazyOP. Заполните название, сроки и людей в панели справа и нажмите «Создать»: тогда задача появится в OpenProject и получит номер.</p>`,
+    },
+    {
+      title: "Задачи в фазу",
+      stage: `<div class="s3">
+        <div class="tr-frame tr-anim fr" style="left:260px;top:30px;width:270px;height:170px"><div class="tr-ft">Плата BMS<small>ФАЗА</small></div></div>
+        ${tile(276, 140, "Схема", "10.01 – 15.01", "", "opacity:.9")}
+        <div class="tr-tile tr-anim mv" style="left:0;top:0;z-index:5"><b>Разводка</b><i>16.01 – 24.01</i></div>
+        <div class="tr-confirm tr-anim conf tr-a" style="left:20px;top:40px;width:200px;font-size:11px;background:var(--card)">
+          <b>Перенести в «Плата BMS»?</b><div style="color:var(--muted);margin:3px 0 6px">Номер задачи не изменится.</div><span class="tr-btnm">Сохранить в OpenProject</span></div>
+        ${CUR}
+      </div>`,
+      text: `<p>Перетащите плитку на фазу — фаза подсветится. После подтверждения задача окажется внутри, <b>номер сохранится</b>. Вынести задачу на верхний уровень — перетащить её за рамку фазы.</p>
+        <p>Клавишами: <kbd>Ctrl</kbd>+<kbd>X</kbd> на задаче, выделить фазу, <kbd>Ctrl</kbd>+<kbd>V</kbd>. <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> — копия задачи (с новым номером, без связей).</p>`,
+    },
+    {
+      title: "Сроки и ответственные",
+      stage: `<div class="s4">
+        ${tile(30, 60, "Разводка", "16.01 – 24.01", "", "outline:2px solid var(--accent)")}
+        <div class="tr-panel" style="width:250px"><h5>Разводка</h5>
+          <div class="lbl">Сроки</div><div class="tr-box" style="position:relative;height:22px">
+            <span class="tr-anim od" style="position:absolute;left:7px;top:4px">16.01 – 24.01 ▾</span>
+            <span class="tr-anim nd" style="position:absolute;left:7px;top:4px">20.01 – 31.01 ▾</span></div>
+          <div class="lbl" style="margin-top:42px">Исполнитель</div><div class="tr-box" style="display:flex;gap:4px;align-items:center;height:24px">
+            <span style="background:var(--tag);border-radius:9px;padding:1px 6px">Иван Тестов</span>
+            <span class="tr-anim chip2" style="background:var(--tag);border-radius:9px;padding:1px 6px">Пётр Тестов</span></div>
+          <div class="tr-confirm tr-anim conf"><b>Сохранить изменения?</b><div style="margin-top:4px"><span class="tr-btnm">Сохранить в OpenProject</span></div></div>
+        </div>
+        <div class="tr-menu tr-anim cal" style="left:262px;top:96px;width:196px;padding:6px">
+          <div style="display:flex;gap:6px;padding:0 0 4px"><span class="tr-box" style="padding:2px 6px;border-color:var(--accent)">Начало</span><span class="tr-box" style="padding:2px 6px">Окончание</span></div>
+          <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:10px;position:relative">
+            ${Array.from({ length: 21 }, (_, i) => {
+              const d = i + 15, cls = d === 20 ? "tr-anim d1" : d === 31 ? "tr-anim d2" : (d > 20 && d < 31 ? "tr-anim rng" : "");
+              const style = d > 31 ? "color:var(--muted)" : "";
+              return `<div class="${cls}" style="padding:2px 0;border-radius:4px;${style}">${d > 31 ? d - 31 : d}</div>`;
+            }).join("")}</div></div>
+        <div class="tr-menu tr-anim pp" style="left:300px;top:150px;width:180px">
+          <div style="display:flex;gap:6px;align-items:center"><span class="tr-box" style="width:12px;height:12px;padding:0;background:var(--accent)"></span>Иван Тестов</div>
+          <div style="display:flex;gap:6px;align-items:center"><span class="tr-box tr-anim chk" style="width:12px;height:12px;padding:0"></span>Пётр Тестов</div>
+          <div style="display:flex;gap:6px;align-items:center"><span class="tr-box" style="width:12px;height:12px;padding:0"></span>Анна Тестова</div></div>
+        <div class="tr-click c1"></div><div class="tr-click c2"></div>${CUR}
+      </div>`,
+      text: `<p>Выделите задачу — справа откроется её панель. <b>Сроки</b>: нажмите на даты, в календаре выберите поле «Начало» или «Окончание», затем день. <b>Люди</b>: нажмите на имена — откроется список участников с галочками, искать можно по-русски.</p>
+        <p>Название и описание меняются кнопкой «✎ изменить», статус и приоритет — в списках вверху панели. Перед записью LazyOP всегда покажет «Сохранить в OpenProject».</p>`,
+    },
+    {
+      title: "Связи между задачами",
+      stage: `<div class="s5">
+        ${tile(40, 60, "Схема", "10.01 – 15.01")}
+        <div class="tr-tile tr-anim tg" style="left:330px;top:120px"><b>Разводка</b><i>16.01 – 24.01</i></div>
+        <div class="tr-a tr-anim dot" style="left:162px;top:83px;width:12px;height:12px;border-radius:50%;background:var(--brt-blue-light);border:2px solid #fff"></div>
+        <svg class="tr-a" style="left:0;top:0" width="560" height="260">
+          <path class="tr-anim ln" d="M168 89 C 250 89, 250 150, 330 150" fill="none" stroke="var(--brt-blue-light)" stroke-width="2" stroke-dasharray="5 4"/>
+          <g class="tr-anim ar"><path d="M168 89 C 250 89, 250 149, 322 149" fill="none" stroke="var(--brt-blue-light)" stroke-width="2.2"/>
+            <path d="M330 149 L320 144 L320 154 Z" fill="var(--brt-blue-light)"/></g></svg>
+        <div class="tr-menu tr-anim dlg" style="left:40px;top:150px;width:240px;padding:7px">
+          <b style="font-size:11.5px">Что значит стрелка?</b>
+          <div style="background:color-mix(in srgb,var(--accent) 22%,transparent);margin-top:4px">● Сначала «Схема», потом «Разводка»</div>
+          <div>○ «Схема» блокирует «Разводку»</div><div>○ Просто связаны</div></div>
+        ${CUR}
+      </div>`,
+      text: `<p>Наведите на задачу: у края плитки появится <b>синяя точка</b>. Потяните её к другой задаче — LazyOP спросит, что значит стрелка, и запишет связь в OpenProject. С зажатым <kbd>Ctrl</kbd> — одна связь сразу к нескольким задачам.</p>
+        <p>Нажмите на стрелку — справа пояснение, «Изменить» и «Удалить связь». Кружки на концах выделенной стрелки тянутся по краю плитки, кружок в середине изгибает её.</p>`,
+    },
+    {
+      title: "Плитки и схема",
+      stage: `<div class="s6"><div class="tr-a tr-anim zm" style="left:0;top:0;width:560px;height:260px">
+          <div class="tr-frame tr-anim grow" style="left:30px;top:30px"><div class="tr-ft">Плата BMS<small>ФАЗА</small></div></div>
+          ${tile(52, 140, "Схема", "10.01 – 15.01", "", "top:120px;opacity:.9")}
+          <div class="tr-tile tr-anim mv" style="left:0;top:0"><b>Разводка</b><i>16.01 – 24.01</i></div></div>
+        <div class="tr-key tr-anim k1" style="right:12px;top:228px">Ctrl + колесо — масштаб</div>
+        <div class="tr-key tr-anim k2" style="right:12px;top:228px">тяните пустое место — сдвиг</div>
+        ${CUR}
+      </div>`,
+      text: `<p>Плитку можно поставить <b>куда угодно</b> внутри фазы — фаза растянется, мешающие соседи уедут вниз. Расположение хранится только у вас и в OpenProject не пишется. «Сбросить расположение» выстроит задачи цепочками по связям и датам; стрелки сами обходят чужие плитки.</p>
+        <p>Колесо — прокрутка (с <kbd>Shift</kbd> — вбок), <kbd>Ctrl</kbd>+колесо — масштаб, перетаскивание пустого места — сдвиг схемы. <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> — отменить / повторить.</p>`,
+    },
+    {
+      title: "Несколько задач и % завершения",
+      stage: `<div class="s7">
+        <div class="tr-tile tr-anim t1" style="left:30px;top:44px"><b>Схема</b><i>10.01 – 15.01</i></div>
+        <div class="tr-tile tr-anim t2" style="left:30px;top:124px"><b>Разводка</b><i>16.01 – 24.01</i></div>
+        <div class="tr-key tr-anim ctrl" style="left:170px;top:100px;opacity:0">Ctrl + щелчок</div>
+        <div class="tr-panel tr-anim pn" style="width:230px"><h5>Выбрано: 2</h5>
+          <div class="lbl">Статус · Приоритет</div><div class="tr-box">разные ▾ &nbsp; Normal ▾</div>
+          <div class="lbl">% завершения</div>
+          <div style="height:9px;border-radius:5px;background:var(--line);overflow:hidden"><div class="tr-anim bar" style="height:100%"></div></div>
+          <div class="tr-anim wh" style="font-size:10px;color:var(--muted);margin-top:3px">колесо мыши: +5%</div>
+          <div class="tr-confirm tr-anim conf"><b>Изменить % завершения?</b><div style="margin-top:4px"><span class="tr-btnm">Сохранить в OpenProject</span></div></div></div>
+        ${CUR}
+      </div>`,
+      text: `<p><kbd>Ctrl</kbd>+щелчок по задачам выделяет несколько. Им сразу можно поменять статус, приоритет, сроки, описание и % завершения.</p>
+        <p><b>% завершения</b> — полоска внизу плитки, от красного к зелёному. В панели меняется колесом мыши, щелчком или протяжкой по полосе; в OpenProject — после подтверждения.</p>`,
+    },
+    {
+      title: "Настройки и режим просмотра",
+      stage: `<div class="s8">
+        <div class="tr-a" style="left:0;top:0;right:0;height:44px;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:11px">
+          <span class="tr-box">Обновить</span><span class="tr-box">Сбросить расположение</span><span style="flex:1"></span>
+          <span>☐ режим просмотра</span><span class="tr-box" style="font-size:13px;padding:1px 7px;border-color:var(--brt-orange)">⚙</span></div>
+        <div class="tr-menu tr-anim win" style="left:230px;top:56px;width:340px;padding:10px;font-size:11.5px">
+          <b style="font-size:12.5px">Настройки LazyOP</b>
+          <div class="tr-anim row r1" style="margin-top:6px">Версия и «Что нового»</div>
+          <div class="tr-anim row r2">☑ показывать % завершения · шаг колеса</div>
+          <div class="tr-anim row r3">Автораскладка: слева направо / сверху вниз / снизу вверх</div>
+          <div class="tr-anim row r4">Инструкция — все клавиши и жесты</div>
+          <div class="tr-anim row r5" style="color:var(--brt-orange);font-weight:700">Показать приветствие ещё раз</div></div>
+        <div class="tr-click"></div>${CUR}
+      </div>`,
+      text: `<p>Шестерёнка <b>⚙</b> справа от «режима просмотра» открывает настройки: версия и «Что нового», показ % завершения и шаг колеса, направление автоматической раскладки, инструкция со всеми клавишами — и кнопка <b>«Показать приветствие»</b>, чтобы вернуться к этому гайду.</p>
+        <p><b>Режим просмотра</b> — когда нужно только посмотреть: ничего не двигается и ничего не меняется в OpenProject.</p>`,
+    },
+  ];
+
+  let i = 0, root = null;
+  function draw() {
+    const s = STEPS[i], last = i === STEPS.length - 1;
+    root.querySelector(".tr-head h2").textContent = s.title;
+    root.querySelector(".tr-step").textContent = `${i + 1} из ${STEPS.length}`;
+    // заново вставляем макет — анимация начинается с начала
+    root.querySelector(".tr-stage").innerHTML = s.stage;
+    root.querySelector(".tr-text").innerHTML = s.text;
+    root.querySelectorAll(".tr-dot").forEach((d, k) => d.classList.toggle("on", k === i));
+    root.querySelector(".tr-prev").disabled = i === 0;
+    const next = root.querySelector(".tr-next");
+    next.textContent = last ? "Приступить к работе" : "Далее →";
+    next.classList.toggle("tr-go", true);
+  }
+  function go(k) { i = Math.max(0, Math.min(STEPS.length - 1, k)); draw(); }
+  function close() {
+    localStorage.setItem(DONE, "1");
+    document.removeEventListener("keydown", onKey, true);
+    root?.remove();
+    root = null;
+  }
+  function onKey(e) {
+    if (!root) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); i === STEPS.length - 1 ? close() : go(i + 1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); go(i - 1); }
+  }
+  function open(start = 0) {
+    if (!document.getElementById("tr-css")) {
+      const st = document.createElement("style");
+      st.id = "tr-css";
+      st.textContent = css;
+      document.head.appendChild(st);
+    }
+    root?.remove();
+    root = document.createElement("div");
+    root.className = "tr-bg";
+    root.innerHTML = `<div class="tr" role="dialog" aria-label="Знакомство с LazyOP">
+      <div class="tr-head"><h2></h2><span class="tr-step"></span><button class="tr-x" title="Закрыть (Esc)">×</button></div>
+      <div class="tr-stage"></div><div class="tr-text"></div>
+      <div class="tr-foot"><div class="tr-dots">${STEPS.map((_, k) => `<button class="tr-dot" data-k="${k}" title="Шаг ${k + 1}"></button>`).join("")}</div>
+        <button class="tr-btn tr-prev">← Назад</button><button class="tr-btn tr-next tr-go"></button></div></div>`;
+    document.body.appendChild(root);
+    root.querySelector(".tr-x").onclick = close;
+    root.querySelector(".tr-prev").onclick = () => go(i - 1);
+    root.querySelector(".tr-next").onclick = () => (i === STEPS.length - 1 ? close() : go(i + 1));
+    root.querySelectorAll(".tr-dot").forEach(d => d.onclick = () => go(+d.dataset.k));
+    document.addEventListener("keydown", onKey, true);
+    go(start);
+  }
+
+  // Новый пользователь: приветствие ещё не закрывали и следов работы в LazyOP нет
+  // (у тех, кто обновился, уже есть сохранённые настройки — им покажется «Что нового»).
+  function isNewUser() {
+    if (localStorage.getItem(DONE)) return false;
+    return !Object.keys(localStorage).some(k => k.startsWith("lazyop.") && !["lazyop.theme", "lazyop.seenVersion", "lazyop.project"].includes(k));
+  }
+
+  window.LazyOPtour = { open, isNewUser, steps: STEPS.length };
+  if (isNewUser()) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => open(0));
+    else open(0);
+  }
+})();

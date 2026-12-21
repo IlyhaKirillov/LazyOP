@@ -7,6 +7,7 @@
 """
 
 import base64
+import http.client
 import json
 import ssl
 import urllib.error
@@ -62,6 +63,9 @@ class OpenProjectClient:
             raise OpenProjectError(e.code, _error_text(e.read())) from None
         except urllib.error.URLError as e:
             raise OpenProjectError(0, f"нет связи с сервером: {e.reason}") from None
+        except (OSError, http.client.HTTPException) as e:
+            # таймаут или обрыв уже во время чтения ответа — URLError сюда не заворачивается
+            raise OpenProjectError(0, f"нет связи с сервером: {e or type(e).__name__}") from None
 
     def _get_all(self, path: str, params=None):
         """Собирает все страницы коллекции."""

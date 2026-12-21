@@ -60,7 +60,9 @@ var
 begin
   for I := 1 to 3 do
   begin
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM LazyOP.exe', '', SW_HIDE, ewWaitUntilTerminated, RC);
+    // Без /T: установщик часто запущен из самого LazyOP («Скачать и установить»), и /T («с потомками»)
+    // закрывал вместе с программой и сам установщик. Оба процесса LazyOP.exe и так находятся по имени.
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM LazyOP.exe', '', SW_HIDE, ewWaitUntilTerminated, RC);
     // 128 — процесса нет, значит, всё закрыто
     if RC = 128 then Break;
     Sleep(700);

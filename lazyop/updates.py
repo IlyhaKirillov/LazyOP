@@ -191,6 +191,21 @@ def downloads_dir():
 
 
 def run_installer(path):
-    """Запускает установщик. Он сам закроет LazyOP (taskkill в [Code] установщика)."""
-    if sys.platform == "win32":
-        os.startfile(str(path))   # noqa: S606 — файл скачан из релиза этого же репозитория
+    """Запускает установщик отдельно от LazyOP. Он сам закроет LazyOP (taskkill в [Code] установщика).
+
+    Через промежуточный cmd, который сразу завершается: родителем установщика становится уже
+    несуществующий процесс, и закрытие LazyOP (раньше taskkill /T — «с потомками») его не задевает.
+    Файл скачан из релиза этого же репозитория и сверен по размеру и digest."""
+    if sys.platform != "win32":
+        return
+    import subprocess
+    flags = 0x00000008 | 0x00000200 | 0x08000000   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+    try:
+        subprocess.Popen(["cmd.exe", "/d", "/c", "start", "", str(path)], creationflags=flags | 0x01000000,  # + BREAKAWAY_FROM_JOB
+                         close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        try:   # job-объект не разрешает выход — без этого флага
+            subprocess.Popen(["cmd.exe", "/d", "/c", "start", "", str(path)], creationflags=flags, close_fds=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            os.startfile(str(path))   # noqa: S606
