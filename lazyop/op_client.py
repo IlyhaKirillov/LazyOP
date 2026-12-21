@@ -228,6 +228,22 @@ class OpenProjectClient:
 
     # ---------- совещания (на нашем сервере API отдаёт только чтение: время, место, вложения) ----------
 
+    # ---------- «Обзор» проекта ----------
+
+    def project(self, project_id: int):
+        return self._request("GET", f"/api/v3/projects/{project_id}")
+
+    def overview_grid(self, identifier: str):
+        """Сетка виджетов страницы «Обзор» проекта (None, если её нет)."""
+        flt = [{"scope": {"operator": "=", "values": [f"/projects/{identifier}"]}}]
+        data = self._request("GET", "/api/v3/grids", {"filters": json.dumps(flt)})
+        els = (data or {}).get("_embedded", {}).get("elements", [])
+        return els[0] if els else None
+
+    def memberships(self, project_id: int):
+        flt = [{"project": {"operator": "=", "values": [str(project_id)]}}]
+        return self._get_all("/api/v3/memberships", {"filters": json.dumps(flt)})
+
     def meetings(self, project_id: int):
         flt = [{"project_id": {"operator": "=", "values": [str(int(project_id))]}}]
         return self._get_all("/api/v3/meetings", {"filters": json.dumps(flt)})

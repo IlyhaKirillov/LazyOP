@@ -54,5 +54,53 @@ class MetaTest(unittest.TestCase):
             _app(_StubClient(assignees_status=500)).meta(99)
 
 
+class _PatchClient:
+    def __init__(self):
+        self.calls = []
+
+    def update_work_package(self, wp_id, lock_version, changes):
+        self.calls.append((wp_id, lock_version, changes))
+        return {"id": wp_id}
+
+
+class SetFieldsTest(unittest.TestCase):
+    def _run(self, body):
+        client = _PatchClient()
+        app = _app(client)
+        app._norm = lambda project_id, wp: wp
+        app.set_fields(99, {"id": 7, "lockVersion": 3, **body})
+        return client.calls[0]
+
+    def test_description_only(self):
+        wp_id, lock, changes = self._run({"description": "Строка 1\nСтрока 2"})
+        self.assertEqual((wp_id, lock), (7, 3))
+        self.assertEqual(changes, {"description": {"format": "markdown", "raw": "Строка 1\nСтрока 2"}})
+
+    def test_empty_description_clears(self):
+        _, _, changes = self._run({"description": ""})
+        self.assertEqual(changes["description"]["raw"], "")
+
+    def test_status_without_description(self):
+        _, _, changes = self._run({"status": 12})
+        self.assertNotIn("description", changes)
+        self.assertEqual(changes["_links"]["status"]["href"], "/api/v3/statuses/12")
+
+    def test_percent_done(self):
+        _, _, changes = self._run({"percentDone": 40})
+        self.assertEqual(changes, {"percentageDone": 40})
+
+    def test_percent_done_zero_is_sent(self):
+        _, _, changes = self._run({"percentDone": 0})
+        self.assertEqual(changes["percentageDone"], 0)
+
+    def test_percent_done_out_of_range(self):
+        with self.assertRaises(ValueError):
+            self._run({"percentDone": 120})
+
+    def test_nothing_to_change(self):
+        with self.assertRaises(ValueError):
+            self._run({})
+
+
 if __name__ == "__main__":
     unittest.main()

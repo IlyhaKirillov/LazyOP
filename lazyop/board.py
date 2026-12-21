@@ -243,3 +243,41 @@ def split_meetings(items, now_iso):
     up.sort(key=lambda m: m.get("start") or "")
     past.sort(key=lambda m: m.get("start") or "", reverse=True)
     return up, past
+
+
+# Виджеты страницы «Обзор», которые LazyOP умеет показывать сам (остальные — названием и ссылкой в OP)
+DEFAULT_WIDGETS = [("project_description", "Описание проекта"), ("project_status", "Статус проекта"),
+                   ("work_packages_overview", "Обзор пакетов работ"), ("members", "Участники")]
+
+
+def normalize_overview(project, grid, memberships, base_url):
+    """Данные для панели «Обзор»: виджеты в порядке сетки OP, описание, статус, участники по ролям."""
+    if grid and grid.get("widgets"):
+        ws = sorted(grid["widgets"], key=lambda w: (w.get("startRow") or 0, w.get("startColumn") or 0))
+        widgets = [{"id": w.get("identifier"), "name": (w.get("options") or {}).get("name") or w.get("identifier")}
+                   for w in ws]
+    else:
+        widgets = [{"id": i, "name": n} for i, n in DEFAULT_WIDGETS]
+    links = project.get("_links", {})
+    status = links.get("status") or {}
+    roles = {}
+    for m in memberships or []:
+        ml = m.get("_links", {})
+        who = ml.get("principal") or ml.get("user") or {}
+        if not who.get("href"):
+            continue
+        person = {"href": who["href"], "name": who.get("title") or who["href"]}
+        for r in ml.get("roles") or [{"title": ""}]:
+            roles.setdefault(r.get("title") or "", []).append(person)
+    members = [{"role": k, "people": sorted(v, key=lambda p: p["name"])} for k, v in roles.items()]
+    ident = project.get("identifier") or project.get("id")
+    return {
+        "widgets": widgets,
+        "name": project.get("name", ""),
+        "description": (project.get("description") or {}).get("raw") or "",
+        "status": {"code": (status.get("href") or "").rsplit("/", 1)[-1] or None,
+                   "name": status.get("title")},
+        "statusExplanation": (project.get("statusExplanation") or {}).get("raw") or "",
+        "members": members,
+        "url": f"{base_url}/projects/{ident}",
+    }

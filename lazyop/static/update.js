@@ -8,9 +8,19 @@
   const get = url => fetch(url, { headers: H }).then(r => r.ok ? r.json() : Promise.reject(r.status));
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  // Ссылки и картинки — только https/http; вложения OpenProject — через свой сервер (/attachment/ID, только картинки)
+  function safeUrl(u) {
+    u = u.replace(/&amp;/g, "&");
+    const att = u.match(/\/api\/v3\/attachments\/(\d+)\/content/);
+    if (att) return "/attachment/" + att[1];
+    return /^https?:\/\//i.test(u) ? esc(u) : null;
+  }
   // Небольшой разбор Markdown: списки (в т. ч. вложенные), **жирный**, `код`, заголовки, абзацы
   function md(text) {
-    const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+    const inline = s => esc(s)
+      .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, url) => { const u = safeUrl(url); return u ? `<img src="${u}" alt="${alt}">` : alt; })
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, txt, url) => { const u = safeUrl(url); return u ? `<a href="${u}" target="_blank" rel="noopener">${txt}</a>` : txt; })
+      .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
     let html = "", depth = 0;
     const setDepth = d => { while (depth < d) { html += "<ul>"; depth++; } while (depth > d) { html += "</ul>"; depth--; } };
     for (const raw of String(text || "").replace(/\r/g, "").split("\n")) {
@@ -26,6 +36,8 @@
     return html;
   }
 
+  window.LazyOPmd = text => md(text);
+  window.LazyOPmodal = (title, html) => modal(title, html);
   function modal(title, bodyHtml) {
     const bg = document.createElement("div");
     bg.className = "modal-bg upd-modal";

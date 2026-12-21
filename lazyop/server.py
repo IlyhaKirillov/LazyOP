@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .board import (IMAGE_TYPES, build_board, copy_body, new_body, normalize_attachment, normalize_meeting,
+from .board import (IMAGE_TYPES, build_board, normalize_overview, copy_body, new_body, normalize_attachment, normalize_meeting,
                     normalize_relation, normalize_wp, people_links, split_meetings)
 from .op_client import OpenProjectClient, OpenProjectError
 from .parser import parse
@@ -104,6 +104,20 @@ class App:
         now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
         up, past = split_meetings(items, now)
         return {"upcoming": up, "past": past}
+
+    def overview(self, project_id: int):
+        """«Обзор» проекта как в OP: виджеты сетки, описание, статус, участники.
+        Сетку и участников сервер может не отдать (нет прав) — тогда показываем без них."""
+        project = self.client.project(project_id)
+        try:
+            grid = self.client.overview_grid(project.get("identifier") or str(project_id))
+        except OpenProjectError:
+            grid = None
+        try:
+            members = self.client.memberships(project_id)
+        except OpenProjectError:
+            members = []
+        return normalize_overview(project, grid, members, self.client.base_url)
 
     def meeting_attachments(self, meeting_id: int):
         base = self.client.base_url
@@ -200,15 +214,26 @@ class App:
         return {"statuses": out, "exact": exact, "priorities": self._priorities}
 
     def set_fields(self, project_id: int, body: dict):
-        """Меняет статус и/или приоритет."""
-        links = {}
+        """Меняет статус, приоритет, описание (строка, пустая — стереть) и/или % завершения (0…100)."""
+        links, changes = {}, {}
         if body.get("status"):
             links["status"] = {"href": f"/api/v3/statuses/{int(body['status'])}"}
         if body.get("priority"):
             links["priority"] = {"href": f"/api/v3/priorities/{int(body['priority'])}"}
-        if not links:
+        if links:
+            changes["_links"] = links
+        if body.get("description") is not None:
+            if not isinstance(body["description"], str):
+                raise ValueError("описание должно быть текстом")
+            changes["description"] = {"format": "markdown", "raw": body["description"]}
+        if body.get("percentDone") is not None:
+            pct = int(body["percentDone"])
+            if not 0 <= pct <= 100:
+                raise ValueError("% завершения — от 0 до 100")
+            changes["percentageDone"] = pct
+        if not changes:
             raise ValueError("нечего менять")
-        wp = self.client.update_work_package(int(body["id"]), int(body["lockVersion"]), {"_links": links})
+        wp = self.client.update_work_package(int(body["id"]), int(body["lockVersion"]), changes)
         return self._norm(project_id, wp)
 
     def create_one(self, project_id: int, body: dict):
@@ -447,6 +472,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/api/meetings":
             return self._guard(lambda: app.meetings(int(q["project"])))
+        if url.path == "/api/overview":
+            return self._guard(lambda: app.overview(int(q["project"])))
         if url.path == "/api/meeting_attachments":
             return self._guard(lambda: app.meeting_attachments(int(q["id"])))
         if url.path in ("/", "/board"):
