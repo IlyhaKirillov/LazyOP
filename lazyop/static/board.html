@@ -302,6 +302,10 @@
   .people { display: flex; flex-wrap: wrap; gap: 5px; margin: 3px 0 4px; }
   .person { display: inline-flex; align-items: center; gap: 5px; background: var(--chip); border-radius: 14px; padding: 2px 9px 2px 2px; font-size: 12.5px; }
   .explain { font-size: 12px; color: var(--muted); margin: 4px 0; }
+  .confirm.notice { position: relative; padding-right: 30px; }
+  .notice-x { position: absolute; top: 4px; right: 6px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px;
+    background: transparent; color: var(--muted); font-size: 17px; line-height: 20px; cursor: pointer; }
+  .notice-x:hover { color: var(--text); background: color-mix(in srgb, var(--brt-orange) 18%, transparent); }
   .confirm { border: 1px solid var(--brt-orange); border-radius: 9px; padding: 8px 10px; margin-top: 8px; background: color-mix(in srgb, var(--brt-orange) 8%, transparent); }
   .rel { margin: 4px 0; display: flex; gap: 6px; align-items: baseline; }
   .rel .ico { flex: none; width: 18px; text-align: center; font-weight: 700; }
@@ -1643,9 +1647,15 @@ function relLines(id) {
   return out.join("") || '<div class="muted">Связей нет.</div>';
 }
 
+// Крестик у уведомления «OpenProject сам сдвинул сроки» (работает и в режиме просмотра)
+document.addEventListener("click", e => {
+  if (!e.target.closest("#panel [data-close-notice]")) return;
+  S.notice = null;
+  renderPanel();
+});
 function renderPanel() {
   const panel = $("#panel");
-  const notice = S.notice ? `<div class="confirm"><b>${esc(S.notice.title)}</b>${S.notice.lines.map(l => `<div class="explain">${esc(l)}</div>`).join("")}</div>` : "";
+  const notice = S.notice ? `<div class="confirm notice"><button class="notice-x" data-close-notice title="Закрыть уведомление">×</button><b>${esc(S.notice.title)}</b>${S.notice.lines.map(l => `<div class="explain">${esc(l)}</div>`).join("")}</div>` : "";
   if (S.multi.size >= 2) return renderMultiPanel(notice);
   if (!S.sel && S.selRel != null && S.rels.some(r => r.id === S.selRel)) return renderRelPanel(S.rels.find(r => r.id === S.selRel));
   if (!S.sel) return renderOverview(notice);
@@ -2847,33 +2857,6 @@ const NEW_REL_TEXT = {
   relates: o => `Связана с ${o}`,
 };
 
-// Связи копии: задачи из старой фазы ищем по названию в новой; внешние связи остаются как были.
-function mapRelations(src, newParent) {
-  const oldParent = src.parent;
-  const oldSet = descendants(oldParent), newSet = descendants(newParent);
-  const out = [];
-  for (const r of S.rels) {
-    if (r.fromId !== src.id && r.toId !== src.id) continue;
-    const type = r.fromId === src.id ? r.type : REVERSE[r.type];
-    const other = r.fromId === src.id ? r.toId : r.fromId;
-    const otherIt = S.items.get(other);
-    const otherName = otherIt?.subject || (r.src === other ? r.srcTitle : r.dstTitle);
-    let to = other, note = "останется как была";
-    if (oldParent !== newParent) {
-      if (other === oldParent) { to = newParent; note = "перенесена на новую фазу"; }
-      else if (oldParent && oldSet.has(other)) {
-        const twin = [...newSet].find(i => i !== src.id && norm(S.items.get(i).subject) === norm(otherName || ""));
-        to = twin || null;
-        note = twin ? "перенесена на задачу с тем же названием в новой фазе" : "в новой фазе нет задачи с таким названием";
-      }
-    }
-    const toName = to ? `#${to} «${S.items.get(to)?.subject || otherName}»` : `«${otherName}»`;
-    const txt = (NEW_REL_TEXT[type] || (o => `${type}: ${o}`))(toName);
-    out.push({ type, to, text: txt, note, was: `#${other} «${otherName}»` });
-  }
-  return out;
-}
-
 function openCopy(src, targetParent) {
   const bg = $("#copyBg"), body = $("#copyBody");
   const conts = [...S.items.values()].filter(isContainer).filter(c => c.id !== src.id && !descendants(src.id).has(c.id))
@@ -2904,8 +2887,7 @@ function openCopy(src, targetParent) {
     `<div class="form-row"><label>${esc(S.fields.assignee)}</label><button type="button" class="choose" id="cpAss"></button></div>` +
     `<div class="form-row"><label>${esc(S.fields.reviewer)}</label><button type="button" class="choose" id="cpRev"></button></div>` +
     `<div class="form-row"><label>Описание</label><textarea id="cpDesc"></textarea></div>` +
-    `<div class="form-row"><label>Связи</label><div id="cpRels"></div></div>` +
-    `<p class="explain">Копия создаётся в ручном режиме планирования: её сроки останутся такими, как выбраны здесь. Подзадачи не копируются. Номер у копии будет новый — его присваивает OpenProject.</p>` +
+    `<p class="explain">Копия создаётся в ручном режиме планирования: её сроки останутся такими, как выбраны здесь. Подзадачи и связи не копируются — связи проводите стрелками. Номер у копии будет новый — его присваивает OpenProject.</p>` +
     `<div class="foot"><button data-close>Отмена</button><button class="primary" id="cpOk">Создать копию</button></div>`;
   $("#cpSubject").value = src.subject;
   $("#cpDesc").value = src.description;
@@ -2920,16 +2902,9 @@ function openCopy(src, targetParent) {
     $("#cpAss").innerHTML = chips(st.assignees) + " ▾";
     $("#cpRev").innerHTML = chips(st.reviewers) + " ▾";
   };
-  const drawRels = () => {
-    st.rels = mapRelations(src, st.parent);
-    $("#cpRels").innerHTML = st.rels.length ? st.rels.map((r, i) =>
-      `<label class="relopt${r.to ? "" : " off"}"><input type="checkbox" data-i="${i}" ${r.to ? "checked" : "disabled"}>` +
-      `<span>${esc(r.text)}<br><span class="explain">${esc(r.note)}${r.note.startsWith("перенесена") ? " (было: " + esc(r.was) + ")" : ""}</span></span></label>`).join("")
-      : '<span class="muted">У исходной задачи связей нет.</span>';
-  };
-  drawDates(); drawPeople(); drawRels();
+  drawDates(); drawPeople();
 
-  $("#cpParent").onchange = e => { st.parent = e.target.value ? +e.target.value : null; shiftDates(); drawDates(); drawRels(); };
+  $("#cpParent").onchange = e => { st.parent = e.target.value ? +e.target.value : null; shiftDates(); drawDates(); };
   $("#cpDates").onclick = e => DatePicker.open({ anchor: e.currentTarget, start: st.start, due: st.due, single: src.milestone,
     title: "Сроки копии", onApply: (s, d) => { st.start = s; st.due = d; st.shift = 0; drawDates(); } });
   $("#cpAss").onclick = e => peoplePopover(e.currentTarget, { title: S.fields.assignee, multi: S.meta.fields.assignee.multi,
@@ -2944,12 +2919,11 @@ function openCopy(src, targetParent) {
   $("#cpOk").onclick = async () => {
     const subject = $("#cpSubject").value.trim();
     if (!subject) { $("#cpSubject").focus(); return toast("Введите название.", true); }
-    const rels = [...$("#cpRels").querySelectorAll("input:checked")].map(c => st.rels[+c.dataset.i]).map(r => ({ type: r.type, to: r.to }));
     $("#cpOk").disabled = true;
     try {
       const res = await api("/api/copy", { project: projectSel.value, source: src.id, subject, description: $("#cpDesc").value,
         parent: st.parent, start: st.start, due: st.due, milestone: src.milestone,
-        assignees: st.assignees, reviewers: st.reviewers, relations: rels });
+        assignees: st.assignees, reviewers: st.reviewers, relations: [] });
       close();
       S.sel = res.id;
       S.clip = null;   // копия вставлена — пунктир «в буфере» больше не нужен
