@@ -262,6 +262,11 @@
   #panel .desc { white-space: pre-wrap; font-size: 13px; background: var(--chip); border-radius: 8px; padding: 8px 10px; max-height: 260px; overflow: auto; }
   #panel .desc-ed { width: 100%; box-sizing: border-box; font: 13px/1.45 inherit; font-family: inherit; resize: vertical; min-height: 120px;
     background: var(--chip); color: var(--text); border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; }
+  #panel .pick .pv-new { color: var(--accent); }
+  #panel h2 .xbtn { font-size: 12px; font-weight: 500; vertical-align: middle; margin-left: 4px; }
+  #panel h2 .xbtn:hover { color: var(--accent); }
+  #panel .title-ed { width: 100%; box-sizing: border-box; font: 600 16px/1.35 inherit; font-family: inherit; margin: 8px 0 4px;
+    background: var(--chip); color: var(--text); border: 1px solid var(--accent); border-radius: 8px; padding: 7px 10px; }
   #panel h4 .xbtn { font-size: 11.5px; font-weight: 500; text-transform: none; letter-spacing: 0; }
   #panel h4 .xbtn:hover { color: var(--accent); }
   #panel .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
@@ -1670,7 +1675,7 @@ function renderPanel() {
   panel.innerHTML = notice +
     `<div class="line"><span class="tag" style="background:${esc(it.type.color || "")};color:#fff">${esc(it.type.name)}</span> ` +
       `<a href="${esc(it.url)}" target="_blank">#${it.id} открыть в OpenProject ↗</a></div>` +
-    `<h2>${esc(it.subject)}</h2>` +
+    titleBlock(it) +
     `<div class="pickrow">` +
       `<button class="pick" data-act="status" title="Сменить статус"><span class="lbl">Статус</span>` +
         `<span class="pill" style="--sc:${esc(it.status.color || "")}">${esc(it.status.name)}</span> ▾</button>` +
@@ -1697,6 +1702,15 @@ function renderPanel() {
   bindPanel();
 }
 
+// Название: как описание — «✎» у заголовка, поле прямо в панели, черновик в S.titleEdit.
+function titleBlock(it) {
+  const ed = S.titleEdit && S.titleEdit.id === it.id ? S.titleEdit : null;
+  if (ed) return `<input id="titleEd" class="title-ed" maxlength="255" value="${esc(ed.text)}" placeholder="Название">` +
+    `<div class="btns"><button class="primary" data-act="titleSave">Сохранить в OpenProject</button>` +
+    `<button data-act="titleCancel">Отмена</button></div><div class="explain">Enter — сохранить, Esc — отмена.</div>`;
+  const edit = S.view ? "" : `<button class="xbtn" data-act="titleEdit" title="Изменить название">✎ изменить</button>`;
+  return `<h2>${esc(it.subject)}${edit}</h2>`;
+}
 // Описание: текст и «Изменить»; при правке — поле прямо в панели. Черновик правки живёт в S.descEdit,
 // чтобы перерисовка панели его не стёрла.
 function descBlock(it) {
@@ -1724,11 +1738,12 @@ function toggleMulti(id) {
   render();
 }
 // Групповая правка: по очереди у каждой задачи; что не сохранилось — перечисляем. Ctrl+Z откатывает всё вместе.
-function askGroup(title, html, label, kind, valsFor) {
+function askGroup(title, html, label, kind, valsFor, preview) {
   const ids = multiIds();
   const n = ids.filter(id => valsFor(S.items.get(id))).length;
   if (!n) return toast("Уже выбрано.");
-  const p = { title, html: html + `<br>Изменится у ${n} из ${ids.length}.` };
+  // preview: {field, text} — выбранное значение видно на кнопке, пока не нажали «Сохранить»
+  const p = { title, preview, html: html + `<br>Изменится у ${n} из ${ids.length}. В OpenProject — после «Сохранить в OpenProject».` };
   p.send = async () => {
     const ok = [], bad = [];
     for (const id of ids) {
@@ -1757,6 +1772,9 @@ function renderMultiPanel(notice) {
     `<div class="btns"><button class="primary" data-act="save">Сохранить в OpenProject</button><button data-act="cancel">Отмена</button></div></div>` : "";
   const same = f => its.every(x => f(x) === f(its[0])) ? f(its[0]) : null;
   const ro = S.view;
+  // Выбрали значение, но ещё не сохранили — на кнопке «было → станет»
+  const pv = (field, now) => S.pending?.preview?.field === field
+    ? `<span class="muted">${esc(now || "разные")} →</span> <b class="pv-new">${esc(S.pending.preview.text)}</b>` : `<b>${esc(now || "разные")}</b>`;
   panel.innerHTML = notice +
     `<h2>Выбрано: ${ids.length}</h2>` +
     `<div class="mchips">${its.map(x => `<span class="mchip" title="#${x.id} ${esc(x.subject)}"><span>${esc(x.subject)}</span>` +
@@ -1765,8 +1783,8 @@ function renderMultiPanel(notice) {
     pend +
     (ro ? `<p class="explain">Включён режим просмотра: групповая правка выключена.</p>` :
       `<div class="pickrow">` +
-        `<button class="pick" data-act="mStatus"><span class="lbl">Статус</span><b>${esc(same(x => x.status.name) || "разные")}</b> ▾</button>` +
-        `<button class="pick" data-act="mPriority"><span class="lbl">Приоритет</span><b>${esc(same(x => x.priority) || "разные")}</b> ▾</button>` +
+        `<button class="pick" data-act="mStatus"><span class="lbl">Статус</span>${pv("status", same(x => x.status.name))} ▾</button>` +
+        `<button class="pick" data-act="mPriority"><span class="lbl">Приоритет</span>${pv("priority", same(x => x.priority))} ▾</button>` +
       `</div>` +
       `<h4>Сроки</h4><button class="pchoose dchoose" data-act="mDates"><span>${esc(same(x => datesText(x)) || "разные")}</span><span class="arr">▾</span></button>`) +
     pctBlock(ids) +
@@ -2032,6 +2050,15 @@ function bindPanel() {
     if (b.dataset.act !== "cancel" && viewBlock()) return;
     ACTIONS[b.dataset.act](b);
   }));
+  const te = panel.querySelector("#titleEd");
+  if (te) {
+    te.addEventListener("input", () => { S.titleEdit.text = te.value; });
+    te.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); ACTIONS.titleSave(panel.querySelector('[data-act="titleSave"]')); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ACTIONS.titleCancel(); }
+    });
+    if (!te.dataset.focused) { te.focus(); te.select(); te.dataset.focused = "1"; }
+  }
   const de = panel.querySelector("#descEd");
   if (de) {
     de.addEventListener("input", () => { S.descEdit.text = de.value; });
@@ -2165,7 +2192,8 @@ const ACTIONS = {
       onPick: id => {
         const s = common.find(x => x.id === id);
         askGroup("Сменить статус у выбранных?", `Станет: <b>${esc(s.name)}</b>`, `статус у ${ids.length} задач`, "fields",
-          it => it.status.id === id ? null : { before: { status: it.status.id }, after: { status: id } });
+          it => it.status.id === id ? null : { before: { status: it.status.id }, after: { status: id } },
+          { field: "status", text: s.name });
       },
     });
   },
@@ -2179,7 +2207,8 @@ const ACTIONS = {
         const name = list.find(p => p.id === id).name;
         askGroup("Сменить приоритет у выбранных?", `Станет: <b>${esc(name)}</b>`, `приоритет у ${multiIds().length} задач`, "fields",
           it => it.priority === name ? null
-            : { before: { priority: list.find(p => p.name === it.priority)?.id }, after: { priority: id } });
+            : { before: { priority: list.find(p => p.name === it.priority)?.id }, after: { priority: id } },
+          { field: "priority", text: name });
       },
     });
   },
@@ -2214,6 +2243,31 @@ const ACTIONS = {
         const now = append ? (trimmed ? trimmed + "\n\n" + text : text) : text;
         return now === was ? null : { before: { description: was }, after: { description: now } };
       });
+  },
+  titleEdit() {
+    const it = S.items.get(S.sel);
+    S.titleEdit = { id: it.id, text: it.subject || "" };
+    renderPanel();
+  },
+  titleCancel() { S.titleEdit = null; renderPanel(); },
+  async titleSave(btn) {
+    const it = S.items.get(S.sel), ed = S.titleEdit;
+    if (!it || !ed || ed.id !== it.id) return;
+    const text = ed.text.trim();
+    if (!text) return toast("Название не может быть пустым.", true);
+    if (text === it.subject) { S.titleEdit = null; return renderPanel(); }
+    if (btn) btn.disabled = true;
+    try {
+      await api("/api/set_fields", { project: projectSel.value, id: it.id, lockVersion: it.lockVersion, subject: text });
+      pushHistory({ kind: "fields", id: it.id, label: `название «${it.subject}» → «${text}»`,
+                    before: { subject: it.subject }, after: { subject: text } });
+      S.titleEdit = null;
+      toast("Название сохранено в OpenProject");
+      await load({ except: S.sel });
+    } catch (e) {
+      if (btn) btn.disabled = false;
+      toast("Не сохранено: " + e.message + (/lock|conflict|409|meantime/i.test(e.message) ? ". Задачу изменили в OpenProject — нажмите «Обновить», текст в поле останется." : ""), true, 9000);
+    }
   },
   descEdit() {
     const it = S.items.get(S.sel);

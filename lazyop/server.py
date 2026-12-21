@@ -214,8 +214,13 @@ class App:
         return {"statuses": out, "exact": exact, "priorities": self._priorities}
 
     def set_fields(self, project_id: int, body: dict):
-        """Меняет статус, приоритет, описание (строка, пустая — стереть) и/или % завершения (0…100)."""
+        """Меняет название, статус, приоритет, описание (строка, пустая — стереть) и/или % завершения (0…100)."""
         links, changes = {}, {}
+        if body.get("subject") is not None:
+            subject = body["subject"].strip() if isinstance(body["subject"], str) else ""
+            if not subject:
+                raise ValueError("название не может быть пустым")
+            changes["subject"] = subject
         if body.get("status"):
             links["status"] = {"href": f"/api/v3/statuses/{int(body['status'])}"}
         if body.get("priority"):

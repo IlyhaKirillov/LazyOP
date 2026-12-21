@@ -97,6 +97,14 @@ class SetFieldsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._run({"percentDone": 120})
 
+    def test_subject_trimmed(self):
+        _, _, changes = self._run({"subject": "  Новое название  "})
+        self.assertEqual(changes, {"subject": "Новое название"})
+
+    def test_empty_subject_rejected(self):
+        with self.assertRaises(ValueError):
+            self._run({"subject": "   "})
+
     def test_nothing_to_change(self):
         with self.assertRaises(ValueError):
             self._run({})
