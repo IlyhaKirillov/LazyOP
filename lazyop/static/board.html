@@ -60,6 +60,27 @@
   .xport:hover { background: #ffbd55; }
   .xport.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--pc, #4291d0); }
   .xport.dim { opacity: .45; }
+  /* Порты — стопкой в правом верхнем углу; текст плитки остаётся слева от них (fitPorts), плитка шире */
+  .xcol { position: absolute; top: 6px; right: 9px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  /* Переключатель «порт ↔ стрелка» в окне связи — как переключатель темы */
+  .rv-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; flex-wrap: wrap; }
+  .rv-row .rv-lbl { cursor: pointer; color: var(--muted); user-select: none; }
+  .rv-row .rv-lbl.on { color: var(--text); font-weight: 700; }
+  .rv-toggle { position: relative; width: 62px; height: 30px; padding: 0 !important; border-radius: 15px !important; flex: none; overflow: hidden; cursor: pointer;
+               border: 1px solid var(--line) !important; background: #F5A836 !important; transition: background .4s; }
+  .rv-toggle .knob { position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: #fff; overflow: hidden;
+                     box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: left .45s cubic-bezier(.6, -0.2, .3, 1.3); }
+  .rv-toggle .wheel { position: absolute; left: 0; top: 0; width: 24px; height: 48px; transform-origin: 12px 24px; transition: transform .45s ease; }
+  .rv-toggle .wheel svg { position: absolute; left: 4px; width: 16px; height: 16px; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .rv-toggle .i-port { top: 4px; stroke: #b56f00; }
+  .rv-toggle .i-arrow { top: 28px; transform: rotate(180deg); stroke: #18639F; }
+  .rv-toggle[data-state="arrow"] { background: #257BC1 !important; }
+  .rv-toggle[data-state="arrow"] .knob { left: 34px; }
+  .rv-toggle[data-state="arrow"] .wheel { transform: rotate(180deg); }
+  .rv-toggle[data-state="mixed"] { background: linear-gradient(90deg, #F5A836, #257BC1) !important; }
+  .rv-toggle[data-state="mixed"] .knob { left: 18px; }
+  .rv-toggle[data-state="mixed"] .wheel { opacity: .35; }
+  .relchips .mchip i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
   #edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 2; }
   #edges path { fill: none; pointer-events: stroke; }
   #edges path.hit { stroke: transparent; stroke-width: 12; cursor: help; }
@@ -186,7 +207,9 @@
   .wp-ppl { color: var(--muted); }
   .wp-ppl .who { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 0 4px; align-items: start; }
   .wp-ppl .lb { line-height: 19px; }
-  .wp-ppl .wper { display: flex; gap: 4px; align-items: center; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Имена идут в ряд; кто не поместился — на следующую строку (1.13.1, просьба пользователя) */
+  .wp-ppl .who > div { display: flex; flex-wrap: wrap; gap: 0 10px; min-width: 0; }
+  .wp-ppl .wper { min-width: 0; max-width: 100%; display: flex; gap: 4px; align-items: center; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wp-ppl .ppl-sep { border-top: 1px solid var(--line); margin: 3px 0; }
   /* % завершения: полоска внизу плитки, от красного к зелёному */
   .pctrow { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
@@ -457,7 +480,7 @@ const $ = s => document.querySelector(s);
 const projectSel = $("#project");
 const S = {
   items: new Map(), rels: [], meta: null, fields: null, projects: [],
-  sel: null, selRel: null, clip: null, showClosed: false, zoom: 1,
+  sel: null, selRel: null, selRels: new Set(), relView: {}, autoPort: new Map(), clip: null, showClosed: false, zoom: 1,
   boxes: new Map(), children: new Map(), heights: new Map(), order: {},
   pending: null, notice: null, overdueIdx: 0,
   view: localStorage.getItem("lazyop.view") === "1",
@@ -636,6 +659,8 @@ async function load(keepNotice) {
     S.place = JSON.parse(localStorage.getItem("lazyop.place." + projectSel.value) || "{}");
     S.size = JSON.parse(localStorage.getItem("lazyop.size." + projectSel.value) || "{}");
     S.edges = JSON.parse(localStorage.getItem("lazyop.edges." + projectSel.value) || "{}");
+    if (S.portProject !== projectSel.value) { S.portProject = projectSel.value; S.autoPort.clear(); }
+    S.relView = JSON.parse(localStorage.getItem("lazyop.relview." + projectSel.value) || "{}");
     S.notice = null;
     if (keepNotice && prev.size) {
       // Что OpenProject сдвинул сам (родители, наследники)
@@ -742,30 +767,40 @@ function measureHeights() {
   const leaves = [...S.visible].filter(id => !visKids(id).length && !isPhaseType(S.items.get(id)));
   const els = leaves.map(id => { const c = cardEl(S.items.get(id), { x: 0, y: 0, w: CW, h: null }); m.appendChild(c); return [id, c]; });
   // Значки-порты кладём в верхнюю строку заранее: если строка не помещается, плитка шире (1.12.1, просьба пользователя)
-  const prevW = S.keepWidths && S.widths;
   S.widths = new Map();
+  S.portRows = new Map();
   const byId = new Map(els);
-  for (const r of S.rels) {
-    const old = S.boxes && S.boxes.get(r.src) && S.boxes.get(r.dst);
-    if (!(old ? usePort(r) : S.cfg.ports && crossPhase(r))) continue;
+  for (const r of S.rels.filter(usePort)) {
     for (const [me, other, arrow] of [[r.src, r.dst, "↗"], [r.dst, r.src, "↙"]]) {
-      const head = byId.get(me)?.querySelector(".wp-top");
-      if (!head) continue;
+      const card = byId.get(me);
+      if (!card) continue;
       const b = document.createElement("span");
       b.className = "xport in";
-      b.innerHTML = `<i></i>${arrow} ${esc(S.items.get(pkOf(other))?.subject || "")}`;
-      head.insertBefore(b, head.querySelector(".pill"));
+      b.innerHTML = `<i></i>${arrow} ${esc(portName(me, other))}`;
+      putPort(card, b);
     }
   }
   for (const [id, c] of els) {
     c.classList.add("meas");
-    let extra = 0;
-    for (const row of c.querySelectorAll(".wp-top")) extra = Math.max(extra, row.scrollWidth - row.clientWidth);
-    let w = extra > 0 ? Math.ceil((CW + extra + 4) / GRID) * GRID : CW;
-    if (prevW && prevW.get(id) > w) w = prevW.get(id);
+    // Плитка с портами: наименьшая ширина, при которой она не выше, чем без портов (название не уезжает вниз)
+    const col = c.querySelector(".xcol");
+    if (col) col.remove();
+    const lines = () => [...c.querySelectorAll(".wp-subj, .wp-dates, .wp-fut")].map(x => x.offsetHeight), was = lines();
+    const base = c.offsetHeight, extra0 = topExtra(c);
+    let w = extra0 > 0 ? Math.ceil((CW + extra0 + 4) / GRID) * GRID : CW, h = base;
+    if (col) {
+      c.appendChild(col);
+      const need = Math.max(base, col.offsetTop + col.offsetHeight + 8);
+      for (; ; w += GRID) {
+        c.style.width = w + "px";
+        S.portRows.set(id, fitPorts(c));
+        if (w >= CW + 300 || (c.offsetHeight <= need && topExtra(c) <= 0 && lines().every((v, k) => v <= was[k]) && ![...c.querySelectorAll(".wper")].some(p => p.scrollWidth > p.clientWidth))) break;
+      }
+      h = Math.max(c.offsetHeight, col.offsetTop + col.offsetHeight + 8);   // шире — имена могли встать в ряд, плитка ниже
+    }
     if (w > CW) S.widths.set(id, w);
+    S.heights.set(id, Math.max(70, h));
   }
-  for (const [id, c] of els) S.heights.set(id, Math.max(70, c.offsetHeight));
   m.innerHTML = "";
 }
 
@@ -1015,6 +1050,10 @@ function place(layout, ox, oy) {
 
 // ---------- отрисовка ----------
 function render() {
+  // Выделены либо задачи, либо связи; одна связь — S.selRel, две и больше — S.selRels
+  if (S.sel || S.multi.size || S.selRel != null) S.selRels.clear();
+  for (const id of [...S.selRels]) if (!S.rels.some(r => r.id === id)) S.selRels.delete(id);
+  if (S.selRels.size === 1) { S.selRel = [...S.selRels][0]; S.selRels.clear(); }
   buildTree();
   renderTree();
   renderGraph();
@@ -1112,8 +1151,8 @@ function animateEdges(ms) {
       const id = +el.dataset.id, b = real.get(id);
       if (b) tmp.set(id, { ...b, x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight });
     }
-    S.boxes = tmp;
-    try { renderEdges(); } finally { S.boxes = real; }
+    S.boxes = tmp; S.finalBoxes = real;
+    try { renderEdges(); } finally { S.boxes = real; S.finalBoxes = null; }
     if (now - t0 < ms) animateEdges.raf = setTimeout(step, 16);
     else renderEdges();
   };
@@ -1407,44 +1446,102 @@ function crossPhase(r) {
 }
 // Значок вместо стрелки — только когда задачи далеко: соседние фазы связаны обычной короткой стрелкой
 const PORT_GAP = 360;
+// Свой вид связи (1.13.1, просьба пользователя): lazyop.relview.<проект>, «меньший-больший номер» → "port" | "arrow".
+// Только на этом компьютере. Не задан — автоматически: ⚙, разные фазы, расстояние.
+const relViewKey = r => Math.min(r.src, r.dst) + "-" + Math.max(r.src, r.dst);
+function setRelView(rels, val) {   // val: "port" | "arrow" | null (автоматически)
+  const keys = rels.map(relViewKey), snap = () => new Map(keys.map(k => [k, S.relView[k]]));
+  const key = "lazyop.relview." + projectSel.value;
+  const put = m => { for (const [k, v] of m) if (v) S.relView[k] = v; else delete S.relView[k]; localStorage.setItem(key, JSON.stringify(S.relView)); };
+  const before = snap(), after = new Map(keys.map(k => [k, val || undefined]));
+  if (keys.every(k => before.get(k) === after.get(k))) return;
+  RV_FROM = relViewState(rels);
+  put(after);
+  pushHistory({ local: true, label: `вид связ${rels.length > 1 ? "ей: " + rels.length : "и"}`, undoLocal: () => put(before), redoLocal: () => put(after) });
+  render();
+}
+const relViewState = rels => { const n = rels.filter(usePort).length; return n === 0 ? "arrow" : n === rels.length ? "port" : "mixed"; };
+const relSel = id => S.selRel === id || S.selRels.has(id);
+const relAny = () => S.selRel != null || S.selRels.size > 0;
+// Щелчок по стрелке или значку — выделить связь; с Ctrl — добавить или убрать из выделенных
+function clickRel(r, ev) {
+  dropGroupPend();
+  S.sel = null;
+  S.multi.clear();
+  if (ev.ctrlKey || ev.metaKey) {
+    if (S.selRel != null) { S.selRels.add(S.selRel); S.selRel = null; }
+    if (S.selRels.has(r.id)) S.selRels.delete(r.id); else S.selRels.add(r.id);
+  } else {
+    const was = S.selRel === r.id;
+    S.selRels.clear();
+    S.selRel = was ? null : r.id;
+  }
+  render();
+}
+// Подпись значка: фаза на другом конце, а если фаза та же (или конец — сама фаза) — название задачи
+function portName(me, other) {
+  const p = pkOf(other);
+  return S.items.get(p && p !== pkOf(me) && p !== me && !isAncestor(p, me) ? p : other)?.subject || "";
+}
+// Порты складываются стопкой в правом верхнем углу плитки (просьба пользователя)
+function putPort(card, el) {
+  let col = card.querySelector(".xcol");
+  if (!col) { col = document.createElement("div"); col.className = "xcol"; card.appendChild(col); }
+  col.appendChild(el);
+}
+// Строки плитки, которые стоят рядом со стопкой, не заходят под неё; ниже стопки — во всю ширину
+// known — готовый ответ из замера (S.portRows): во время анимации ширина плитки ещё не итоговая
+function fitPorts(card, known) {
+  const col = card.querySelector(".xcol"), rows = [...card.children].filter(x => x !== col && getComputedStyle(x).position !== "absolute");
+  for (const x of rows) x.style.marginRight = "";
+  if (!col) return;
+  const bottom = col.offsetTop + col.offsetHeight, gap = col.offsetWidth + 8, n = col.children.length;
+  const use = known && known.n === n ? known : null;
+  let k = 0;
+  for (const x of rows) if (use ? k < use.k : x.offsetTop < bottom - 1) { x.style.marginRight = gap + "px"; k++; }
+  return { n, k };
+}
+const topExtra = c => { const t = c.querySelector(".wp-top"); return t.scrollWidth - t.clientWidth; };
 function usePort(r) {
+  if (!S.visible.has(r.src) || !S.visible.has(r.dst)) return false;
+  const own = S.relView[relViewKey(r)];
+  if (own) return own === "port";
   if (!S.cfg.ports || !crossPhase(r)) return false;
-  const a = S.boxes.get(r.src), b = S.boxes.get(r.dst);
+  // Во время анимации решаем по итоговой раскладке; у самого порога держим прежний вид: значок меняет ширину
+  // плитки, а с ней и расстояние — иначе связь мигала бы «порт — стрелка» от перерисовки к перерисовке (1.13.1)
+  const B = S.finalBoxes || S.boxes, a = B.get(r.src), b = B.get(r.dst), k = relViewKey(r), was = S.autoPort.get(k);
   const gx = Math.max(0, b.x - (a.x + a.w), a.x - (b.x + b.w)), gy = Math.max(0, b.y - (a.y + a.h), a.y - (b.y + b.h));
-  return gx + gy > PORT_GAP;
+  const now = gx + gy > PORT_GAP + (was === undefined ? 0 : was ? -48 : 48);
+  S.autoPort.set(k, now);
+  return now;
 }
 // Значки-порты (1.12.1, решение пользователя — вариант «значок в углу плитки»): у начала «↗ фаза конца»,
 // у конца «↙ фаза начала». Щелчок — выделить связь (стрелка + окно связи), двойной — к задаче на другом конце.
-let widenAgain = false;
+let widenSig = null;
 function renderXPorts() {
-  const canvas = $("#canvas"), per = new Map();
+  const canvas = $("#canvas");
   let widen = false;
-  const anySel = S.sel || S.selRel != null;
-  for (const r of S.rels) {
-    if (!usePort(r)) continue;
+  const anySel = S.sel || relAny(), ported = S.rels.filter(usePort);
+  for (const r of ported) {
     for (const [me, other, arrow] of [[r.src, r.dst, "↗"], [r.dst, r.src, "↙"]]) {
       const B = S.boxes.get(me);
       if (!B) continue;
-      const name = S.items.get(pkOf(other)).subject;
-      const k = per.get(me) || 0;
-      per.set(me, k + 1);
+      const name = portName(me, other);
       const el = document.createElement("div");
-      const picked = S.selRel === r.id, involved = picked || r.src === S.sel || r.dst === S.sel;
+      const picked = relSel(r.id), involved = picked || r.src === S.sel || r.dst === S.sel;
       el.className = "xport" + (picked ? " on" : anySel && !involved ? " dim" : "");
       const tk = relKindOf(r);
       el.style.setProperty("--pc", REL_COLOR[tk] || (r.kind === "block" ? REL_COLOR.block : r.kind === "order" ? "#4291d0" : REL_COLOR.other));
       el.innerHTML = `<i></i>${arrow} ${esc(name)}`;   // точка — цвет типа связи, сам значок — оранжевый, как фазы
       el.title = REL_TEXT[r.kind](S.items.get(r.src).subject, S.items.get(r.dst).subject, r.label) +
         `\n${arrow === "↗" ? "Куда" : "Откуда"}: #${other} ${S.items.get(other).subject}` +
-        "\nЩелчок — показать стрелку и окно связи, двойной щелчок — перейти к задаче.";
+        "\nЩелчок — показать стрелку и окно связи, Ctrl+щелчок — выделить несколько, двойной щелчок — перейти к задаче.";
       el.dataset.rel = r.id;
       el.dataset.for = me;
-      // Внутри плитки, в верхней строке перед статусом: снаружи значок налезал на заголовок фазы и статус
-      const head = canvas.querySelector(`.wp[data-id="${me}"] .wp-top`);
+      // Внутри плитки, стопкой в правом верхнем углу: снаружи значок налезал на заголовок фазы и статус
+      const card = canvas.querySelector(`.wp[data-id="${me}"]`), head = card?.querySelector(".wp-top");
       if (head) {
-        el.classList.add("in"); head.insertBefore(el, head.querySelector(".pill"));
-        // ширину плитки считали до раскладки: если значок всё же не поместился — ещё одна перерисовка
-        if (head.scrollWidth > head.clientWidth + 1 || head.querySelector(".ttype").scrollWidth > head.querySelector(".ttype").clientWidth + 1) widen = true;
+        el.classList.add("in"); putPort(card, el);
       }
       else {   // фаза-конец связи: над рамкой справа
         canvas.appendChild(el);
@@ -1457,9 +1554,7 @@ function renderXPorts() {
       el.addEventListener("mousedown", ev => ev.stopPropagation());
       el.addEventListener("click", ev => {
         ev.stopPropagation();
-        S.sel = null;
-        S.selRel = picked ? null : r.id;
-        render();
+        clickRel(r, ev);
       });
       el.addEventListener("dblclick", ev => {
         ev.stopPropagation();
@@ -1469,19 +1564,18 @@ function renderXPorts() {
       });
     }
   }
-  if (widen && !widenAgain) {
-    widenAgain = true;
-    setTimeout(() => {
-      for (const c of document.querySelectorAll("#canvas .wp")) {
-        const tt = c.querySelector(".ttype"), head = c.querySelector(".wp-top");
-        if (!tt || !c.querySelector(".xport")) continue;
-        const extra = Math.max(head.scrollWidth - head.clientWidth, 0) + Math.max(tt.scrollWidth - tt.clientWidth, 0);
-        if (extra > 0) S.widths.set(+c.dataset.id, Math.ceil((c.offsetWidth + extra + 4) / GRID) * GRID);
-      }
-      S.keepWidths = true; render(); S.keepWidths = false;
-      setTimeout(() => { widenAgain = false; }, 0);
-    }, 0);
+  // ширину плитки считали до раскладки: если вид связи после неё сменился и порты не поместились — ещё одна перерисовка
+  for (const c of canvas.querySelectorAll(".wp:has(.xcol)")) {
+    fitPorts(c, S.portRows.get(+c.dataset.id));
+    // пока плитка едет к новому размеру, проверять рано
+    const tt = c.querySelector(".ttype"), fin = (S.finalBoxes || S.boxes).get(+c.dataset.id);
+    if (!fin || c.offsetWidth < fin.w - 1 || c.offsetHeight < fin.h - 1) continue;
+    if (topExtra(c) > 1 || tt.scrollWidth > tt.clientWidth + 1 || c.scrollHeight > c.clientHeight + 1) widen = true;
   }
+  // один раз на каждый набор портов, иначе не поместившаяся плитка перерисовывала бы схему без конца
+  const sig = ported.map(r => r.id).join();
+  if (widen && widenSig !== sig) { widenSig = sig; setTimeout(render, 0); }
+  else if (!widen && widenSig !== sig) widenSig = null;
 }
 
 // Ломаная по прямым углам (1.12.1): из точки s по нормали стороны sa в точку e по нормали sb, до трёх поворотов,
@@ -1583,9 +1677,9 @@ function renderEdges() {
     ${["duplicates", "includes", "requires"].map(k => `<marker id="m-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10z" style="fill:${REL_COLOR[k]};stroke:none"/></marker>`).join("")}
     <marker id="m-other" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10z" style="fill:#8a94a3;stroke:none"/></marker></defs>`;
   // fill/stroke заданы в style, а не атрибутами: правило «#edges path { fill: none }» иначе делало треугольник пустым
-  document.querySelectorAll("#canvas .xport").forEach(x => x.remove());
-  // Связь между фазами при включённых портах — значки на плитках; стрелка видна, только когда связь выделена
-  const rels = S.rels.filter(r => !usePort(r) || S.selRel === r.id);
+  document.querySelectorAll("#canvas .xport, #canvas .xcol").forEach(x => x.remove());
+  // Связь в виде порта — значки на плитках; стрелка видна, только когда связь выделена
+  const rels = S.rels.filter(r => !usePort(r) || relSel(r.id));
   renderXPorts();
   const ends = computePorts(rels);
   // Проход 1: пути. Стрелка, которую не правили вручную, обходит чужие плитки и заголовки фаз;
@@ -1612,9 +1706,9 @@ function renderEdges() {
     const { s, e } = routes[i];
     const d = routes[i].pts ? polyD(routes[i].pts, true, i).d : routes[i].d;
     // Подписи и подсветка — только у стрелки, на которую нажали, или у стрелок выделенной задачи
-    const picked = S.selRel === r.id;
+    const picked = relSel(r.id);
     const involved = picked || (S.sel && (r.src === S.sel || r.dst === S.sel));
-    const state = (S.sel || S.selRel != null) ? (involved ? " hl" : " dim") : "";
+    const state = (S.sel || relAny()) ? (involved ? " hl" : " dim") : "";
     const p = document.createElementNS(NS, "path");
     p.setAttribute("d", d);
     const tk = relKindOf(r);   // duplicates / includes / requires … для цвета редкой связи
@@ -1646,14 +1740,11 @@ function renderEdges() {
     hit.addEventListener("click", ev => {
       ev.stopPropagation();
       // Выделить стрелку: в панели справа — что она значит и кнопки «Изменить», «Удалить»
-      const keep = picked ? null : r.id;
-      S.sel = null;
-      S.selRel = keep;
-      render();
+      clickRel(r, ev);
     });
     svg.appendChild(hit);
     // Выделенная стрелка: кружки на концах (переставить конец по краю плитки) и в середине (изогнуть)
-    if (picked && !S.view) {
+    if (S.selRel === r.id && !S.view) {
       const mid = m ? { x: (s[0] + e[0]) / 2 + m[0], y: (s[1] + e[1]) / 2 + m[1] } : p.getPointAtLength(p.getTotalLength() / 2);
       for (const [part, x, y, tip] of [["s", s[0], s[1], "Потяните по краю плитки, чтобы переставить начало"],
                                         ["e", e[0], e[1], "Потяните по краю плитки, чтобы переставить конец"],
@@ -2125,6 +2216,7 @@ function select(id, scroll) {
   S.sel = id;
   S.multi.clear();
   S.selRel = null;
+  S.selRels.clear();
   render();
   if (id && scroll) scrollToItem(id);
 }
@@ -2173,6 +2265,7 @@ function renderPanel() {
   const panel = $("#panel");
   const notice = S.notice ? `<div class="confirm notice"><button class="notice-x" data-close-notice title="Закрыть уведомление">×</button><b>${esc(S.notice.title)}</b>${S.notice.lines.map(l => `<div class="explain">${esc(l)}</div>`).join("")}</div>` : "";
   if (S.multi.size >= 2) return renderMultiPanel(notice);
+  if (S.selRels.size > 1) return renderRelsPanel();
   if (!S.sel && S.selRel != null && S.rels.some(r => r.id === S.selRel)) return renderRelPanel(S.rels.find(r => r.id === S.selRel));
   if (!S.sel) return renderOverview(notice);
   const it = S.items.get(S.sel);
@@ -2527,7 +2620,7 @@ async function loadOverview(pid) {
   S.overview = { pid, loading: true };
   try { S.overview = { pid, data: await api("/api/overview?project=" + pid) }; }
   catch (e) { S.overview = { pid, error: e.message }; }
-  if (!S.sel && S.multi.size < 2 && S.selRel == null && projectSel.value === pid) renderPanel();
+  if (!S.sel && S.multi.size < 2 && !relAny() && projectSel.value === pid) renderPanel();
 }
 function ovBars() {
   const by = S.ovGroup || "status";
@@ -2632,7 +2725,8 @@ const HELP_HTML = `<table class="help-table"><tbody>
   <tr><th>Ctrl+щелчок по задачам</th><td>Выбрать несколько и поменять у всех статус, приоритет, сроки, описание, % завершения.</td></tr>
   <tr><th>% завершения</th><td>В панели задачи: колесо мыши (шаг — выше, с Shift — 1%), щелчок или протяжка по полосе, стрелки ← →.</td></tr>
   <tr><th>Синяя точка у края плитки</th><td>Потяните к другой задаче — появится стрелка (связь). С Ctrl — к нескольким задачам.</td></tr>
-  <tr><th>Значок «↗ фаза» / «↙ фаза» на плитке</th><td>Связь с задачей из другой фазы. Щелчок — показать стрелку и окно связи (изменить, удалить), двойной щелчок — перейти к задаче. Длинные стрелки вместо значков — в ⚙.</td></tr>
+  <tr><th>Значок «↗ фаза» / «↙ фаза» на плитке</th><td>Связь в виде порта, обычно с задачей из другой фазы. Щелчок — показать стрелку и окно связи (изменить, удалить), двойной щелчок — перейти к задаче. Длинные стрелки вместо значков — в ⚙.</td></tr>
+  <tr><th>Порт или стрелка</th><td>Любую связь можно показать стрелкой или значками-портами на плитках: щёлкните по ней и переключите «порт ↔ стрелка» справа. Ctrl+щелчок по стрелкам и значкам — выделить несколько и переключить вместе.</td></tr>
   <tr><th>Щелчок по стрелке</th><td>Пояснение, «Изменить» и «Удалить связь». Кружки на концах тянутся по краю плитки, кружок в середине изгибает стрелку; двойной щелчок по кружку — как было.</td></tr>
   <tr><th>Перетаскивание плитки</th><td>Внутри фазы — куда угодно (фаза растянется, мешающие соседи уедут вниз); на другую фазу — перенос в неё, номер сохранится; за рамку фазы — на верхний уровень.</td></tr>
   <tr><th>Задачу внутрь другой задачи</th><td>Потяните плитку и подержите над серединой другой задачи, пока не появится «вложить сюда». С зажатым Shift — сразу, и соседи не разъезжаются. Или правой кнопкой по задаче: «Создать подзадачу», «Вложить задачу…» (выбрать из списка, можно несколько), «Вложить вырезанное».</td></tr>
@@ -2664,7 +2758,7 @@ async function openSettings(showHelp) {
     `<div class="explain">Связанные задачи идут цепочкой: длинная ветка — прямо, ответвления — рядом. Разные цепочки не перемешиваются, задачи без связей — после них, по дате начала. Сами фазы всегда идут сверху вниз по дате; фаза, задачи которой зависят от другой фазы, встаёт сразу под ней.</div>` +
     `<h4>Связи между фазами</h4>` +
     `<label class="set-row"><input type="checkbox" id="setPorts" ${S.cfg.ports ? "checked" : ""}> показывать значками на плитках (↗ куда, ↙ откуда) вместо длинных стрелок; если задачи рядом — обычной стрелкой</label>` +
-    `<div class="explain">Щелчок по значку покажет стрелку целиком и откроет окно связи; двойной щелчок — перейти к задаче на другом конце.</div>` +
+    `<div class="explain">Щелчок по значку покажет стрелку целиком и откроет окно связи; двойной щелчок — перейти к задаче на другом конце. Вид отдельной связи — порт или стрелка — переключается в её окне и важнее этой галочки.</div>` +
     `<details id="setHelp" ${showHelp ? "open" : ""}><summary><b>Инструкция</b></summary>${HELP_HTML}</details>`;
   const close = () => { bg.hidden = true; document.removeEventListener("keydown", key, true); };
   const key = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
@@ -3906,6 +4000,41 @@ async function deleteRelation(r) {
   toast("Связь удалена. Вернуть — Ctrl+Z.");
   await load({ except: S.sel });
 }
+// Переключатель «порт ↔ стрелка»: у одной связи или сразу у нескольких
+let RV_FROM = null;   // прежнее положение — чтобы ручка проехала после перерисовки панели
+function relViewHtml(rels) {
+  const st = relViewState(rels), own = rels.some(r => S.relView[relViewKey(r)]);
+  return `<div class="rv-row"><span>На схеме:</span><span class="rv-lbl${st === "port" ? " on" : ""}" data-rv="port">порт</span>` +
+    `<button type="button" class="rv-toggle" data-rv="flip" data-state="${RV_FROM || st}" title="Показывать портами на плитках или стрелкой"><span class="knob"><span class="wheel">` +
+      `<svg class="i-port" viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="13" height="7" rx="3.5"/><path d="M5 8h.01"/></svg>` +
+      `<svg class="i-arrow" viewBox="0 0 16 16"><path d="M2 8h11M9 4l4 4-4 4"/></svg></span></span></button>` +
+    `<span class="rv-lbl${st === "arrow" ? " on" : ""}" data-rv="arrow">стрелка</span>` +
+    (own ? `<span class="lnk" data-rv="auto" title="Вид снова выбирает LazyOP: далёкие связи между фазами — портами, остальные — стрелками">авто</span>` : "") + `</div>` +
+    `<div class="explain">${st === "port" ? "Связь показана значками на плитках; стрелка видна, пока связь выделена." : st === "mixed" ? "Сейчас по-разному. Нажмите «порт» или «стрелка», чтобы сделать одинаково."
+      : "Связь показана стрелкой."} Меняется только вид в LazyOP на этом компьютере.</div>`;
+}
+function bindRelView(rels) {
+  const panel = $("#panel"), st = relViewState(rels), btn = panel.querySelector(".rv-toggle");
+  if (RV_FROM) { RV_FROM = null; void btn.offsetWidth; btn.dataset.state = st; }
+  panel.querySelectorAll("[data-rv]").forEach(e => e.addEventListener("click", () => {
+    if (viewBlock()) return;
+    const v = e.dataset.rv;
+    setRelView(rels, v === "auto" ? null : v === "flip" ? (st === "arrow" ? "port" : "arrow") : v);
+  }));
+}
+// Панель справа, когда выделено несколько связей (Ctrl+щелчок по стрелкам и значкам)
+function renderRelsPanel() {
+  const rels = S.rels.filter(r => S.selRels.has(r.id)), panel = $("#panel");
+  const color = r => REL_COLOR[relKindOf(r)] || REL_COLOR[r.kind] || REL_COLOR.other;
+  panel.innerHTML = `<h2>Выбрано связей: ${rels.length}</h2>` + relViewHtml(rels) +
+    `<div class="mchips relchips">${rels.map(r => {
+      const t = `${S.items.get(r.src)?.subject || r.srcTitle} → ${S.items.get(r.dst)?.subject || r.dstTitle}`;
+      return `<span class="mchip" title="${esc(t)}"><i style="background:${color(r)}"></i><span>${esc(t)}</span><button class="xbtn" data-unrel="${r.id}" title="Убрать из выбранных">×</button></span>`;
+    }).join("")}</div>` +
+    `<div class="explain">Ctrl+щелчок по стрелке или значку — добавить или убрать, Esc — снять выделение. Изменить тип и удалить можно у одной связи.</div>`;
+  bindRelView(rels);
+  panel.querySelectorAll("[data-unrel]").forEach(b => b.onclick = () => { S.selRels.delete(S.rels.find(r => String(r.id) === b.dataset.unrel).id); render(); });
+}
 // Панель справа, когда выделена стрелка
 function renderRelPanel(r) {
   const A = S.items.get(r.src), B = S.items.get(r.dst);
@@ -3918,6 +4047,7 @@ function renderRelPanel(r) {
     `<h2>${esc(a)} → ${esc(b)}</h2>` +
     // Та же анимированная схема, что в окне выбора связи
     (k ? `<div class="relpic-panel">${relPic(k, a, b)}</div>` : "") +
+    relViewHtml([r]) +
     `<div class="line">${esc(REL_TEXT[r.kind](a, b, r.label))}</div>` +
     (ends ? `<div class="explain">У начала: «${ends[0]}» — <span class="lnk" data-go="${r.src}">#${r.src} ${esc(a)}</span><br>` +
             `У конца: «${ends[1]}» — <span class="lnk" data-go="${r.dst}">#${r.dst} ${esc(b)}</span></div>` : "") +
@@ -3925,8 +4055,9 @@ function renderRelPanel(r) {
       `#${r.fromId} ${esc(r.type)} #${r.toId}`) + `</div>` +
     `<div class="btns">` + (relKindOf(r) ? `<button data-relact="edit">Изменить (тип, направление)…</button>` : "") +
     `<button data-relact="del" style="color:var(--err)">Удалить связь</button></div>` +
-    `<p class="explain">Delete — удалить, Esc — снять выделение. Изменение и удаление отменяются Ctrl+Z.</p>`;
+    `<p class="explain">Ctrl+щелчок по другим стрелкам и значкам — выделить несколько. Delete — удалить, Esc — снять выделение. Изменение и удаление отменяются Ctrl+Z.</p>`;
   const panel = $("#panel");
+  bindRelView([r]);
   panel.querySelectorAll("[data-go]").forEach(e => e.addEventListener("click", () => select(+e.dataset.go, true)));
   panel.querySelector('[data-relact="edit"]')?.addEventListener("click", () => openRelDialog(r.src, [r.dst]));
   panel.querySelector('[data-relact="del"]').addEventListener("click", () => deleteRelation(r));

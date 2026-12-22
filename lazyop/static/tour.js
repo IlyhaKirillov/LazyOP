@@ -159,15 +159,22 @@
   .s4 .tr-click.c2 { animation-name: tr4-k2; } @keyframes tr4-k2 { 0%,49% { opacity: 0; transform: translate(422px,142px) scale(.4); } 51% { opacity: 1; } 57%,100% { opacity: 0; transform: translate(422px,142px) scale(1.4); } }
 
   /* 5 — связи */
-  @keyframes tr5-cur { 0% { transform: translate(120px,220px); } 15% { transform: translate(150px,60px); } 24%,28% { transform: translate(184px,86px); }
-    58% { transform: translate(330px,150px); } 64%,100% { transform: translate(330px,150px); } }
-  @keyframes tr5-dot { 0%,12% { opacity: 0; } 16%,60% { opacity: 1; } 66%,100% { opacity: 0; } }
-  @keyframes tr5-line { 0%,28% { stroke-dashoffset: 260; opacity: 1; } 58% { stroke-dashoffset: 0; opacity: 1; } 60%,100% { stroke-dashoffset: 0; opacity: 0; } }
-  @keyframes tr5-arrow { 0%,58% { opacity: 0; } 62%,96% { opacity: 1; } 100% { opacity: 0; } }
-  @keyframes tr5-glow { 0%,40% { box-shadow: var(--shadow); } 46%,60% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); } 64%,100% { box-shadow: var(--shadow); } }
-  @keyframes tr5-dlg { 0%,62% { opacity: 0; transform: translateY(6px); } 66%,96% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  .tr-stage:has(.s5) { --D: 11s; }
+  @keyframes tr5-cur { 0% { transform: translate(120px,220px); } 9% { transform: translate(150px,60px); } 14%,17% { transform: translate(184px,86px); }
+    35%,56% { transform: translate(330px,150px); } 67%,100% { transform: translate(434px,226px); } }
+  @keyframes tr5-dot { 0%,7% { opacity: 0; } 10%,36% { opacity: 1; } 40%,100% { opacity: 0; } }
+  @keyframes tr5-line { 0%,17% { stroke-dashoffset: 260; opacity: 1; } 35% { stroke-dashoffset: 0; opacity: 1; } 36%,100% { stroke-dashoffset: 0; opacity: 0; } }
+  @keyframes tr5-arrow { 0%,35% { opacity: 0; } 38%,71% { opacity: 1; } 75%,100% { opacity: 0; } }
+  @keyframes tr5-glow { 0%,24% { box-shadow: var(--shadow); } 28%,36% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); } 39%,100% { box-shadow: var(--shadow); } }
+  @keyframes tr5-dlg { 0%,37% { opacity: 0; transform: translateY(6px); } 40%,56% { opacity: 1; transform: none; } 60%,100% { opacity: 0; } }
+  @keyframes tr5-sw { 0%,58% { opacity: 0; transform: translateY(6px); } 62%,96% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes tr5-knob { 0%,69% { left: 24px; } 73%,100% { left: 2px; } }
+  @keyframes tr5-tr { 0%,69% { background: #257BC1; } 73%,100% { background: #F5A836; } }
+  @keyframes tr5-port { 0%,71% { opacity: 0; transform: scale(.6); } 76%,96% { opacity: 1; transform: none; } 100% { opacity: 0; } }
   .s5 .tr-cur { animation-name: tr5-cur; } .s5 .dot { animation-name: tr5-dot; } .s5 .ln { animation-name: tr5-line; stroke-dasharray: 260; }
   .s5 .ar { animation-name: tr5-arrow; } .s5 .tg { animation-name: tr5-glow; } .s5 .dlg { animation-name: tr5-dlg; }
+  .s5 .sw { animation-name: tr5-sw; } .s5 .kn { animation-name: tr5-knob; } .s5 .trk { animation-name: tr5-tr; } .s5 .prt { animation-name: tr5-port; }
+  .s5 .prt { background: #F5A836; color: #2b1a00; font-size: 9.5px; font-weight: 700; line-height: 15px; border-radius: 8px; padding: 0 6px; }
 
   /* 6 — двигать плитки и схему */
   @keyframes tr6-cur { 0% { transform: translate(300px,230px); } 10%,14% { transform: translate(90px,96px); } 36%,40% { transform: translate(300px,156px); }
@@ -333,10 +340,14 @@
           <b style="font-size:11.5px">Что значит стрелка?</b>
           <div style="background:color-mix(in srgb,var(--accent) 22%,transparent);margin-top:4px">● Сначала «Схема», потом «Разводка»</div>
           <div>○ «Схема» блокирует «Разводку»</div><div>○ Просто связаны</div></div>
+        <div class="tr-a tr-anim prt" style="left:101px;top:66px">↗ Разводка</div><div class="tr-a tr-anim prt" style="left:399px;top:126px">↙ Схема</div>
+        <div class="tr-a tr-anim sw" style="left:340px;top:214px;display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px">
+          порт <span class="tr-anim trk" style="position:relative;width:44px;height:22px;border-radius:11px"><span class="tr-a tr-anim kn" style="top:2px;width:18px;height:18px;border-radius:50%;background:#fff"></span></span> стрелка</div>
         ${CUR}
       </div>`,
       text: `<p>Наведите на задачу: у края плитки появится <b>синяя точка</b>. Потяните её к другой задаче — LazyOP спросит, что значит стрелка, и запишет связь в OpenProject. С зажатым <kbd>Ctrl</kbd> — одна связь сразу к нескольким задачам.</p>
-        <p>Нажмите на стрелку — справа пояснение, «Изменить» и «Удалить связь». Кружки на концах выделенной стрелки тянутся по краю плитки, кружок в середине изгибает её.</p>`,
+        <p>Нажмите на стрелку — справа пояснение, «Изменить» и «Удалить связь». Кружки на концах выделенной стрелки тянутся по краю плитки, кружок в середине изгибает её.</p>
+        <p>Там же переключатель <b>«порт ↔ стрелка»</b>: в режиме порта вместо линии на плитках появляются значки <b>↗</b> и <b>↙</b>, и схема не путается. <kbd>Ctrl</kbd>+щелчок по стрелкам и значкам выделяет несколько — вид переключится у всех сразу.</p>`,
     },
     {
       title: "Плитки и схема",
