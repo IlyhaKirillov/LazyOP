@@ -74,6 +74,7 @@ LazyOP/
 | `GET /api/board?project=ID` | все задачи проекта (с закрытыми) и их связи |
 | `POST /api/set_dates` | сроки и режим планирования одной задачи (PATCH с lockVersion) |
 | `POST /api/options` | допустимые статусы задачи (POST /work_packages/{id}/form, ничего не сохраняет) и приоритеты |
+| `POST /api/set_all` | все правки задачи одним PATCH: `fields`, `dates`, `people`, `parent` (через него сохраняет конструктор) |
 | `POST /api/set_fields` | статус и/или приоритет (PATCH с lockVersion) |
 | `GET /api/search?q=` | поиск по всему OP (без project) — id, тема, тип, статус, проект |
 | `POST /api/set_people` | исполнители / проверяющий (PATCH с lockVersion) |

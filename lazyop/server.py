@@ -195,8 +195,36 @@ class App:
         rels = self.client.relations_for([w["id"] for w in wps]) if wps else []
         return build_board(wps, rels, meta["fields"], self.statuses(), meta["types"], self.client.base_url)
 
-    def set_dates(self, project_id: int, body: dict):
-        """Меняет сроки одного пакета работ. Возвращает его новое состояние."""
+    def _patch(self, project_id: int, body: dict, changes: dict):
+        if not changes:
+            raise ValueError("нечего менять")
+        wp = self.client.update_work_package(int(body["id"]), int(body["lockVersion"]), changes)
+        return self._norm(project_id, wp)
+
+    def set_all(self, project_id: int, body: dict):
+        """Все правки задачи одним PATCH: сохранятся либо все, либо ни одной.
+
+        body: fields / dates / people / parent — те же значения, что у set_fields, set_dates, set_people, set_parent.
+        """
+        changes, links = {}, {}
+        parts = []
+        if body.get("fields"):
+            parts.append(self._field_changes(body["fields"]))
+        if body.get("dates"):
+            parts.append(self._date_changes({**body["dates"], "milestone": body.get("milestone")}))
+        if body.get("people"):
+            parts.append(self._people_changes(project_id, body["people"]))
+        if body.get("parent"):
+            parts.append(self._parent_changes(body["parent"]))
+        for p in parts:
+            links.update(p.pop("_links", {}))
+            changes.update(p)
+        if links:
+            changes["_links"] = links
+        return self._patch(project_id, body, changes)
+
+    @staticmethod
+    def _date_changes(body: dict) -> dict:
         fields = {}
         if body.get("milestone"):
             fields["date"] = body.get("start") or None
@@ -205,19 +233,24 @@ class App:
             fields["dueDate"] = body.get("due") or None
         if body.get("manual") is not None:
             fields["scheduleManually"] = bool(body["manual"])
-        wp = self.client.update_work_package(int(body["id"]), int(body["lockVersion"]), fields)
-        return self._norm(project_id, wp)
+        return fields
 
-    def set_people(self, project_id: int, body: dict):
-        """Меняет исполнителей и проверяющего. assignees/reviewers — списки href людей проекта."""
+    def set_dates(self, project_id: int, body: dict):
+        """Меняет сроки одного пакета работ. Возвращает его новое состояние."""
+        return self._patch(project_id, body, self._date_changes(body))
+
+    def _people_changes(self, project_id: int, body: dict) -> dict:
         fields = self.meta(project_id)["fields"]
         links = {}
         if body.get("assignees") is not None:
             links[fields["assignee"]["key"]] = people_links(fields["assignee"], body["assignees"])
         if body.get("reviewers") is not None:
             links[fields["reviewer"]["key"]] = people_links(fields["reviewer"], body["reviewers"])
-        wp = self.client.update_work_package(int(body["id"]), int(body["lockVersion"]), {"_links": links})
-        return self._norm(project_id, wp)
+        return {"_links": links} if links else {}
+
+    def set_people(self, project_id: int, body: dict):
+        """Меняет исполнителей и проверяющего. assignees/reviewers — списки href людей проекта."""
+        return self._patch(project_id, body, self._people_changes(project_id, body))
 
     def options(self, body: dict):
         """Что можно выбрать в шторках: допустимые статусы задачи и приоритеты."""
@@ -234,8 +267,9 @@ class App:
             self._priorities = self.client.priorities()
         return {"statuses": out, "exact": exact, "priorities": self._priorities}
 
-    def set_fields(self, project_id: int, body: dict):
-        """Меняет название, статус, приоритет, описание (строка, пустая — стереть) и/или % завершения (0…100)."""
+    @staticmethod
+    def _field_changes(body: dict) -> dict:
+        """Название, статус, приоритет, описание (строка, пустая — стереть) и/или % завершения (0…100)."""
         links, changes = {}, {}
         if body.get("subject") is not None:
             subject = body["subject"].strip() if isinstance(body["subject"], str) else ""
@@ -257,10 +291,11 @@ class App:
             if not 0 <= pct <= 100:
                 raise ValueError("% завершения — от 0 до 100")
             changes["percentageDone"] = pct
-        if not changes:
-            raise ValueError("нечего менять")
-        wp = self.client.update_work_package(int(body["id"]), int(body["lockVersion"]), changes)
-        return self._norm(project_id, wp)
+        return changes
+
+    def set_fields(self, project_id: int, body: dict):
+        """Меняет поля одной задачи (см. _field_changes)."""
+        return self._patch(project_id, body, self._field_changes(body))
 
     def create_one(self, project_id: int, body: dict):
         """Создать одну задачу (фазу, точку, мероприятие) из черновика на схеме."""
@@ -274,12 +309,14 @@ class App:
             meta["fields"], body.get("assignees"), body.get("reviewers")))
         return {"id": wp["id"], "item": self._norm(project_id, wp)}
 
+    @staticmethod
+    def _parent_changes(body: dict) -> dict:
+        parent = body.get("parent")
+        return {"_links": {"parent": {"href": f"/api/v3/work_packages/{int(parent)}" if parent else None}}}
+
     def set_parent(self, project_id: int, body: dict):
         """Перенести задачу в другую фазу (или на верхний уровень). Номер задачи не меняется."""
-        parent = body.get("parent")
-        link = {"href": f"/api/v3/work_packages/{int(parent)}"} if parent else {"href": None}
-        wp = self.client.update_work_package(int(body["id"]), int(body["lockVersion"]), {"_links": {"parent": link}})
-        return self._norm(project_id, wp)
+        return self._patch(project_id, body, self._parent_changes(body))
 
     def delete(self, body: dict):
         """Удалить навсегда. Задачу с вложенными задачами не удаляем: что API сделает с детьми,
@@ -583,6 +620,11 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._json_body()
                 return {"item": app.set_fields(int(body["project"]), body)}
             return self._guard(set_fields)
+        if self.path == "/api/set_all":
+            def set_all():
+                body = self._json_body()
+                return {"item": app.set_all(int(body["project"]), body)}
+            return self._guard(set_all)
         if self.path == "/api/set_project":
             return self._guard(lambda: app.set_project(self._json_body()))
         if self.path == "/api/copy":
