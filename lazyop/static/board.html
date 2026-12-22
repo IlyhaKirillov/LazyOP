@@ -175,6 +175,7 @@
   .frame-head b { font-size: 14px; flex: 1 1 100%; line-height: 1.3; overflow-wrap: anywhere; }
   .frame-head .meta { color: var(--muted); white-space: nowrap; }
   .frame-head .mode, .frame-head .warn, .frame-head .od { flex: none; white-space: nowrap; }
+  .frame-head .wp-ppl, .frame-head .pctrow { flex: 1 1 100%; min-width: 0; margin-top: 0; }
   .mode { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--chip); color: var(--muted); }
   .mode.auto { background: #fff1d6; color: #8a5300; }
   :root[data-theme="dark"] .mode.auto { background: #4a3510; color: #ffd28a; }
@@ -297,6 +298,9 @@
   #setUpdSt[hidden] { display: none; }
   #setBody div.set-row { flex-wrap: wrap; }
   .set-row input[type=number] { width: 64px; }
+  .set-head > span { flex: 0 0 170px; }
+  .set-head label { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; }
+  .set-head label:has(:disabled) { opacity: .5; }
   .help-table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.45; margin-top: 6px; }
   .help-table th, .help-table td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
   .help-table th { width: 38%; font-weight: 700; color: var(--text); }
@@ -536,6 +540,11 @@ const S = {
     pct: localStorage.getItem("lazyop.pct") !== "0",
     step: Math.min(50, Math.max(1, +localStorage.getItem("lazyop.pctStep") || 5)),
     dir: ({ v: "up", up: "up", down: "down" })[localStorage.getItem("lazyop.layoutDir")] || "h",
+    // Что видно в шапке рамки (1.14.3): у задач с подзадачами по умолчанию включено, у фаз — выключено
+    headPplTask: localStorage.getItem("lazyop.headPplTask") !== "0",
+    headPctTask: localStorage.getItem("lazyop.headPctTask") !== "0",
+    headPplPhase: localStorage.getItem("lazyop.headPplPhase") === "1",
+    headPctPhase: localStorage.getItem("lazyop.headPctPhase") === "1",
     ports: localStorage.getItem("lazyop.ports") !== "0",   // связи между фазами — значками на плитках
   },
 };
@@ -1088,7 +1097,7 @@ function sizeAuto(id) {
 
 function place(layout, ox, oy) {
   for (const p of layout.pos) {
-    const box = { x: ox + p.x, y: oy + p.y, w: p.w, h: p.h, frame: p.sub !== undefined };
+    const box = { x: ox + p.x, y: oy + p.y, w: p.w, h: p.h, frame: p.sub !== undefined, head: (p.pt || 61) - 17 };   // 17 px над плитками — место для стрелок
     // Начало координат содержимого фазы: от него считаются места, куда вы поставили плитки
     if (box.frame) { box.ox = box.x + PADX; box.oy = box.y + (p.pt || PADTOP); }
     S.boxes.set(p.id, box);
@@ -1218,7 +1227,10 @@ function headHtml(it) {
     (it.manual ? `<span class="mode" title="Даты фазы задаёте вы, задачи внутри их не двигают">даты: вручную</span>`
                : `<span class="mode auto" title="Фаза растягивается от первой до последней задачи внутри">даты: по задачам</span>`) +
     (out ? `<span class="warn">задачи выходят за сроки</span>` : "") +
-    (od ? `<span class="od">просрочена на ${od} ${plural(od, "день", "дня", "дней")}</span>` : "") + `</div>`;
+    (od ? `<span class="od">просрочена на ${od} ${plural(od, "день", "дня", "дней")}</span>` : "") +
+    // Люди и % — как на плитке (1.14.3, просьба пользователя); для задач и фаз включаются отдельно в ⚙
+    (S.cfg[isPhaseType(it) ? "headPplPhase" : "headPplTask"] ? pplHtml(it) : "") +
+    (S.cfg.pct && S.cfg[isPhaseType(it) ? "headPctPhase" : "headPctTask"] && !it.draft ? pctRow(pctShown(it)) : "") + `</div>`;
 }
 // Порты рамки — стопкой в её правом верхнем углу; заголовок не заходит под них. Возвращает нужную высоту шапки
 function fitHead(f) {
@@ -1255,7 +1267,10 @@ function frameEl(it, b) {
   f.querySelector(".frame-head").addEventListener("click", e => {
     e.stopPropagation();
     if (dragJustEnded()) return;
-    if (e.ctrlKey || e.metaKey) toggleMulti(it.id); else select(it.id);
+    if (e.ctrlKey || e.metaKey) return toggleMulti(it.id);
+    const pn = e.target.closest(".wper");
+    if (pn) return personMenu(e.clientX, e.clientY, { href: pn.dataset.ph, name: pn.dataset.pn });
+    select(it.id);
   });
   return f;
 }
@@ -1267,6 +1282,13 @@ function shownPeople(it, key) {
   const all = allPeople();
   return p.hrefs.map(h => ({ href: h, name: all.get(h) || h, isNew: !it[key].some(x => x.href === h) }));
 }
+// Исполнители и проверяющие на плитке и в шапке задачи с подзадачами
+function pplHtml(it) {
+  const who = (label, list) => list.length
+    ? `<div class="who"><span class="lb">${label}</span><div>${list.map(p => `<div class="wper${p.isNew ? " new" : ""}" ${personData(p)}>${avatarHtml(p.href, p.name, 16)}<span>${esc(shortName(p.name))}</span></div>`).join("")}</div></div>` : "";
+  const ppl = [who("Исп:", shownPeople(it, "assignees")), who("Пров:", shownPeople(it, "reviewers"))].filter(Boolean).join('<div class="ppl-sep"></div>');
+  return `<div class="wp-ppl">${ppl || '<span class="muted">исполнитель не назначен</span>'}</div>`;
+}
 function cardEl(it, b) {
   const c = document.createElement("div");
   const od = overdueDays(it);
@@ -1277,16 +1299,13 @@ function cardEl(it, b) {
   Object.assign(c.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px" });
   if (b.h) c.style.height = b.h + "px";
   c.style.setProperty("--tc", it.type.color || "#888");
-  const who = (label, list) => list.length
-    ? `<div class="who"><span class="lb">${label}</span><div>${list.map(p => `<div class="wper${p.isNew ? " new" : ""}" ${personData(p)}>${avatarHtml(p.href, p.name, 16)}<span>${esc(shortName(p.name))}</span></div>`).join("")}</div></div>` : "";
-  const ppl = [who("Исп:", shownPeople(it, "assignees")), who("Пров:", shownPeople(it, "reviewers"))].filter(Boolean).join('<div class="ppl-sep"></div>');
   c.innerHTML =
     `<div class="wp-top"><span>${it.draft ? "новая" : "#" + it.id}</span><span class="ttype">${esc(it.type.name)}</span><span class="grow"></span>` +
       `<span class="pill" style="--sc:${esc(it.status.color || "")}">${esc(it.status.name)}</span></div>` +
     `<div class="wp-subj">${esc(it.subject)}</div>` +
     `<div class="wp-dates">${esc(datesText(it))}${od ? ` <span class="od">· просрочена ${od} ${plural(od, "день", "дня", "дней")}</span>` : ""}` +
       `</div>${daysToStart(it) ? `<div class="wp-fut fut">${esc(startsText(it))}</div>` : ""}` +
-    `<div class="wp-ppl">${ppl || '<span class="muted">исполнитель не назначен</span>'}</div>` +
+    pplHtml(it) +
     (S.cfg.pct && !it.draft ? pctRow(pctShown(it)) : "") +
     (it.draft ? "" : LDOT);
   c.title = it.subject + "\nПотяните, чтобы переставить";
@@ -1409,7 +1428,7 @@ function edgeObstacles(a, b) {
   for (const [id, B] of S.boxes) {
     if (B === a || B === b || !S.visible.has(id)) continue;
     // У фазы мешает только заголовок (название, номер, даты): сквозь саму рамку стрелкам ходить можно
-    if (B.frame) out.push({ x: B.x, y: B.y, w: B.w, h: Math.min(B.h, PADTOP) });
+    if (B.frame) out.push({ x: B.x, y: B.y, w: B.w, h: Math.min(B.h, Math.max(PADTOP, B.head)) });
     else out.push(B);
   }
   return out;
@@ -2630,7 +2649,7 @@ function pctShown(it) {
 }
 // Нарисовать значение на плитке, не перерисовывая схему
 function paintPct(id) {
-  const el = document.querySelector(`#canvas .wp[data-id="${id}"] .pctrow`), it = S.items.get(id);
+  const el = document.querySelector(`#canvas .wp[data-id="${id}"] .pctrow, #canvas .frame[data-id="${id}"] .pctrow`), it = S.items.get(id);
   if (!el || !it) return;
   const v = pctShown(it);
   el.title = `Завершено: ${v}%`;
@@ -2820,6 +2839,12 @@ async function openSettings(showHelp) {
     `<h4>Отображение</h4>` +
     `<label class="set-row"><input type="checkbox" id="setPct" ${S.cfg.pct ? "checked" : ""}> показывать % завершения на плитках и в панели</label>` +
     `<label class="set-row">Шаг колеса для % завершения: <input type="number" id="setStep" min="1" max="50" value="${S.cfg.step}"> % (с Shift — 1%)</label>` +
+    `<h4>Родительские задачи и фазы</h4>` +
+    `<div class="explain">Что показывать в шапке рамки, под номером и датами.</div>` +
+    [["Задачи с подзадачами", "Task"], ["Фазы", "Phase"]].map(([t, k]) => `<div class="set-row set-head"><span>${t}:</span>` +
+      `<label><input type="checkbox" data-head="headPpl${k}" ${S.cfg["headPpl" + k] ? "checked" : ""}> исполнители и проверяющие</label>` +
+      `<label><input type="checkbox" data-head="headPct${k}" ${S.cfg["headPct" + k] ? "checked" : ""}> % завершения</label></div>`).join("") +
+    `<div class="explain" id="setHeadOff">Проценты сейчас скрыты везде: включите «показывать % завершения» выше.</div>` +
     `<h4>Автоматическая раскладка</h4>` +
     `<div class="explain">Как выстраиваются плитки после нажатия «Сбросить расположение» (и в фазах, где плитки ещё не двигали).</div>` +
     `<label class="set-row"><input type="radio" name="setDir" value="h" ${S.cfg.dir === "h" ? "checked" : ""}> слева направо (что раньше — левее)</label>` +
@@ -2835,7 +2860,18 @@ async function openSettings(showHelp) {
   bg.querySelectorAll("[data-close]").forEach(b => b.onclick = close);
   bg.onmousedown = e => { if (e.target === bg) close(); };
   document.addEventListener("keydown", key, true);
-  $("#setPct").onchange = e => { S.cfg.pct = e.target.checked; localStorage.setItem("lazyop.pct", S.cfg.pct ? "1" : "0"); render(); };
+  // Общая галочка % главнее: без неё полос нет и в шапках рамок
+  const headPct = () => {
+    body.querySelectorAll('[data-head^="headPct"]').forEach(x => { x.disabled = !S.cfg.pct; });
+    $("#setHeadOff").hidden = S.cfg.pct;
+  };
+  headPct();
+  $("#setPct").onchange = e => { S.cfg.pct = e.target.checked; localStorage.setItem("lazyop.pct", S.cfg.pct ? "1" : "0"); headPct(); render(); };
+  body.querySelectorAll("[data-head]").forEach(x => x.onchange = () => {
+    S.cfg[x.dataset.head] = x.checked;
+    localStorage.setItem("lazyop." + x.dataset.head, x.checked ? "1" : "0");
+    render();
+  });
   $("#setStep").onchange = e => {
     S.cfg.step = Math.min(50, Math.max(1, Math.round(+e.target.value) || 5));
     e.target.value = S.cfg.step;
