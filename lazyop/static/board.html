@@ -816,14 +816,15 @@ function measureHeights() {
   // Значки-порты кладём в верхнюю строку заранее: если строка не помещается, плитка шире (1.12.1, просьба пользователя)
   S.widths = new Map();
   S.portRows = new Map();
+  S.headPorts = new Map();   // порты рамок (фаза или задача с подзадачами): по ним считается высота заголовка
   const byId = new Map(els);
   for (const r of S.rels.filter(usePort)) {
     for (const [me, other, arrow] of [[r.src, r.dst, "↗"], [r.dst, r.src, "↙"]]) {
       const card = byId.get(me);
-      if (!card) continue;
       const b = document.createElement("span");
       b.className = "xport in";
       b.innerHTML = `<i></i>${arrow} ${esc(portName(me, other))}`;
+      if (!card) { if (!S.headPorts.has(me)) S.headPorts.set(me, []); S.headPorts.get(me).push(b.outerHTML); continue; }
       putPort(card, b);
     }
   }
@@ -1219,6 +1220,12 @@ function headHtml(it) {
     (out ? `<span class="warn">задачи выходят за сроки</span>` : "") +
     (od ? `<span class="od">просрочена на ${od} ${plural(od, "день", "дня", "дней")}</span>` : "") + `</div>`;
 }
+// Порты рамки — стопкой в её правом верхнем углу; заголовок не заходит под них. Возвращает нужную высоту шапки
+function fitHead(f) {
+  const head = f.querySelector(".frame-head"), col = f.querySelector(".xcol");
+  head.style.paddingRight = col ? col.offsetWidth + 19 + "px" : "";
+  return Math.max(head.offsetHeight, col ? 6 + col.offsetHeight + 2 : 0);
+}
 // Высота шапки фазы при данной ширине — по настоящему тексту
 function headHeight(it, w) {
   const m = $("#measure");
@@ -1227,7 +1234,9 @@ function headHeight(it, w) {
   d.style.cssText = `position:static;width:${w}px`;
   d.innerHTML = headHtml(it);
   m.appendChild(d);
-  const h = d.firstChild.offsetHeight;
+  const ports = S.headPorts?.get(it.id);
+  if (ports) d.insertAdjacentHTML("beforeend", `<div class="xcol">${ports.join("")}</div>`);
+  const h = fitHead(d);
   d.remove();
   return h + 6;
 }
@@ -1596,18 +1605,11 @@ function renderXPorts() {
       el.dataset.rel = r.id;
       el.dataset.for = me;
       // Внутри плитки, стопкой в правом верхнем углу: снаружи значок налезал на заголовок фазы и статус
-      const card = canvas.querySelector(`.wp[data-id="${me}"]`), head = card?.querySelector(".wp-top");
-      if (head) {
-        el.classList.add("in"); putPort(card, el);
-      }
-      else {   // фаза-конец связи: над рамкой справа
-        canvas.appendChild(el);
-        const w = el.offsetWidth;
-        let x = B.x + B.w - 10 - w, prev = canvas.querySelectorAll(`.xport:not(.in)[data-for="${me}"]`);
-        if (prev.length) x = Math.min(...[...prev].map(p => parseFloat(p.style.left))) - 4 - w;
-        el.style.left = Math.max(B.x + 4, x) + "px";
-        el.style.top = (B.y - 14) + "px";
-      }
+      // У рамки (фаза, задача с подзадачами) — так же, в углу её заголовка (1.14.2)
+      const card = canvas.querySelector(`.wp[data-id="${me}"], .frame[data-id="${me}"]`);
+      if (!card) continue;
+      el.classList.add("in");
+      putPort(card, el);
       el.addEventListener("mousedown", ev => ev.stopPropagation());
       el.addEventListener("click", ev => {
         ev.stopPropagation();
@@ -1628,6 +1630,11 @@ function renderXPorts() {
     const tt = c.querySelector(".ttype"), fin = (S.finalBoxes || S.boxes).get(+c.dataset.id);
     if (!fin || c.offsetWidth < fin.w - 1 || c.offsetHeight < fin.h - 1) continue;
     if (topExtra(c) > 1 || tt.scrollWidth > tt.clientWidth + 1 || c.scrollHeight > c.clientHeight + 1) widen = true;
+  }
+  for (const f of canvas.querySelectorAll(".frame")) {
+    const n = f.querySelectorAll(".xport").length;
+    fitHead(f);
+    if (n !== (S.headPorts.get(+f.dataset.id)?.length || 0)) widen = true;   // высоту шапки считали с другим набором
   }
   // один раз на каждый набор портов, иначе не поместившаяся плитка перерисовывала бы схему без конца
   const sig = ported.map(r => r.id).join();
