@@ -256,6 +256,11 @@
   #pickBar { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 8; display: flex; gap: 8px; align-items: center; max-width: calc(100% - 20px);
              background: var(--card); color: var(--text); border: 2px solid var(--brt-orange); border-radius: 10px; padding: 6px 10px; font-size: 13px; box-shadow: 0 6px 22px rgba(0,0,0,.35); }
   #pickBar button { flex: none; padding: 3px 10px; font-size: 12px; }
+  /* % родителей разошёлся с вложенными (1.15.0) */
+  #rollBar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; border-left: 3px solid var(--brt-orange); border-bottom: 1px solid var(--line); background: var(--card); font-size: 13px; }
+  #rollBar[hidden] { display: none; }
+  #rollBar button { padding: 3px 10px; font-size: 12.5px; }
+  .roll-list { max-height: 45vh; overflow: auto; }
   .picking #wrap, .picking #wrap * { cursor: crosshair !important; }
   .picking #canvas .wp:hover, .picking #canvas .frame:has(> .frame-head:hover) { outline: 3px solid var(--brt-orange); }
   .picking #tree .trow:hover { outline: 2px solid var(--brt-orange); outline-offset: -2px; }
@@ -487,6 +492,7 @@
   <span class="zoom"><button id="zoomOut" title="Отдалить (Ctrl+колесо или зажатое колесо и мышь назад)">−</button><span id="zoomVal">100%</span><button id="zoomIn" title="Приблизить (Ctrl+колесо или зажатое колесо и мышь вперёд)">+</button><button id="zoomFit" title="Вместить всё">⤢</button></span>
 </div>
 
+<div id="rollBar" role="status" hidden></div>
 <div class="work" id="work">
   <div id="tree"></div>
   <div class="split" data-side="left" title="Потяните, чтобы изменить ширину"></div>
@@ -524,6 +530,7 @@
 <script src="/static/update.js"></script>
 <script src="/static/datepicker.js"></script>
 <script src="/static/tour.js"></script>
+<script src="/static/rollup.js"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -538,6 +545,7 @@ const S = {
   overview: null,            // «Обзор» проекта: { pid, data } или { pid, loading }
   cfg: {                     // настройки из шестерёнки
     pct: localStorage.getItem("lazyop.pct") !== "0",
+    autoPct: localStorage.getItem("lazyop.autoPct") === "1",   // % родителей по вложенным — rollup.js
     step: Math.min(50, Math.max(1, +localStorage.getItem("lazyop.pctStep") || 5)),
     dir: ({ v: "up", up: "up", down: "down" })[localStorage.getItem("lazyop.layoutDir")] || "h",
     // Что видно в шапке рамки (1.14.3): у задач с подзадачами по умолчанию включено, у фаз — выключено
@@ -692,21 +700,25 @@ projectSel.addEventListener("change", () => {
   load();
 });
 
+const datesSnap = () => new Map([...S.items.values()].map(it => [it.id, it.start + "|" + it.due]));
+function setItems(board) {
+  S.items = new Map(board.items.map(it => [it.id, it]));
+  // Черновики не на сервере — возвращаем их на схему после перечитывания
+  for (const d of S.drafts.values()) {
+    if (d.parent && !S.items.has(d.parent)) d.parent = null;
+    S.items.set(d.id, d);
+  }
+  for (const k of [...S.pendings.keys()]) if (!k.split(",").every(i => S.items.has(+i))) S.pendings.delete(k);
+}
 async function load(keepNotice) {
-  const prev = new Map([...S.items.values()].map(it => [it.id, it.start + "|" + it.due]));
+  const prev = keepNotice?.prev || datesSnap();
   $("#reload").disabled = true;
   try {
     const [board, meta] = await Promise.all([
       api(`/api/board?project=${projectSel.value}`),
       api(`/api/meta?project=${projectSel.value}`),
     ]);
-    S.items = new Map(board.items.map(it => [it.id, it]));
-    // Черновики не на сервере — возвращаем их на схему после перечитывания
-    for (const d of S.drafts.values()) {
-      if (d.parent && !S.items.has(d.parent)) d.parent = null;
-      S.items.set(d.id, d);
-    }
-    for (const k of [...S.pendings.keys()]) if (!k.split(",").every(i => S.items.has(+i))) S.pendings.delete(k);
+    setItems(board);
     S.rels = board.relations;
     S.fields = board.fields;
     S.meta = meta;
@@ -1117,6 +1129,7 @@ function render() {
   renderPanel();
   markUnsaved();
   renderOverdue();
+  renderRollBar();
   if (window.refreshPersonWins) refreshPersonWins();
 }
 
@@ -2461,6 +2474,7 @@ function dropGroupPend() {
 }
 function markUnsaved() {
   for (const el of document.querySelectorAll("#canvas .wp, #canvas .frame")) el.classList.toggle("unsaved", S.pendings.has(el.dataset.id));
+  rollPaint();
 }
 // Открытые поля «Название» и «Описание» — тоже правки: уходят вместе с остальными
 function editorParts(ids) {
@@ -2485,7 +2499,7 @@ function pendHtml(ids) {
       `</span><button class="xbtn" data-pend="drop" data-key="${esc(p.key)}" title="Убрать эту правку">×</button></div>`;
   };
   const notes = [...new Set(parts.map(p => p.note).filter(Boolean))];
-  return `<div class="confirm"><b>Не сохранено в OpenProject</b>${parts.map(row).join("")}` +
+  return `<div class="confirm"><b>Не сохранено в OpenProject</b>${parts.map(row).join("")}${rollPendHtml(ids)}` +
     notes.map(n => `<div class="explain">${esc(n)}</div>`).join("") +
     `<div class="btns"><button class="primary" data-pend="save">Сохранить в OpenProject</button><button data-pend="cancel">Отмена</button></div></div>`;
 }
@@ -2539,10 +2553,15 @@ async function savePending(btn) {
   if (!jobs.length) { clear(); renderPanel(); markUnsaved(); return; }
   savingPend = true;
   if (btn) btn.disabled = true;
-  const ok = [], bad = [];
+  const ok = [], bad = [], prev = datesSnap(), chain = rollChain(ids);
   try {
     for (const j of jobs) {
-      try { await applyChange(j, j.after); ok.push(j); }
+      try {
+        const was = S.items.get(j.id).percentDone || 0, res = await applyChange(j, j.after);
+        // При закрытии OpenProject сам ставит 100% — для Ctrl+Z запоминаем прежний %
+        if (j.after.fields?.status && j.after.fields.percentDone === undefined && res.item && (res.item.percentDone || 0) !== was) j.before.fields.percentDone = was;
+        ok.push(j);
+      }
       catch (e) { bad.push({ id: j.id, msg: e.message }); }
     }
     if (!ok.length) {
@@ -2555,11 +2574,17 @@ async function savePending(btn) {
     // (y чуть меньше: при равной высоте перенесённая плитка встаёт первой, соседи уступают)
     const m = S.moveSlot;
     if (m && ok.some(j => j.id === m.id && j.after.parent)) { S.place[m.id] = { pk: m.pk, x: m.x, y: m.y - 1 }; savePlace(); S.moveSlot = null; }
-    pushHistory(one ? { ...ok[0], label: `${names} «${one.subject}»` }
-      : { label: `${names} у ${ok.length} задач`, run: async back => { for (const j of ok) await applyChange(j, back ? j.before : j.after); } });
-    if (bad.length) toast(`Сохранено у ${ok.length} из ${jobs.length}. Не сохранено: ` + bad.map(b => `#${b.id} «${S.items.get(b.id)?.subject}»: ${b.msg}`).join("; "), true, 12000);
-    else toast(`Сохранено в OpenProject${one ? "" : ` у ${ok.length} задач`}: ${names}`);
-    await load({ except: one ? one.id : null });
+    // % родителей — прежних и новых (после переноса)
+    for (const j of ok) if (j.after.parent) for (const i of [j.after.parent.parent, ...rollChain([j.after.parent.parent])]) if (i) chain.add(i);
+    const roll = await rollSave(chain), rolled = rollDoneText(roll);
+    pushHistory(one && !roll.done.length ? { ...ok[0], label: `${names} «${one.subject}»` }
+      : { label: one ? `${names} «${one.subject}»` : `${names} у ${ok.length} задач`, run: async back => {
+          for (const j of ok) await applyChange(j, back ? j.before : j.after);
+          return rollStep(roll.done, back);
+        } });
+    if (bad.length) toast(`Сохранено у ${ok.length} из ${jobs.length}. Не сохранено: ` + bad.map(b => `#${b.id} «${S.items.get(b.id)?.subject}»: ${b.msg}`).join("; ") + rolled, true, 12000);
+    else toast(`Сохранено в OpenProject${one ? "" : ` у ${ok.length} задач`}: ${names}.` + rolled, !!roll.bad.length, roll.bad.length ? 12000 : rolled ? 6000 : 3500);
+    await load({ except: one ? one.id : null, prev });
   } finally {
     savingPend = false;
     if (btn) btn.disabled = false;
@@ -2570,12 +2595,13 @@ function partField(key, name, value, will, now) {
   return { key, group: "fields", name, value, will, was: now,
            vals: it => now(it) === value ? null : { before: { [key]: now(it) }, after: { [key]: value } } };
 }
-function partStatus(s) { return { ...partField("status", "Статус", s.id, s.name, it => it.status.id), was: it => it.status.name }; }
+function partStatus(s) { return { ...partField("status", "Статус", s.id, s.name, it => it.status.id), closed: s.closed, was: it => it.status.name }; }
 function partPriority(p) {
   const idOf = it => (S.meta.priorities || []).find(x => x.name === it.priority)?.id;
   return { ...partField("priority", "Приоритет", p.id, p.name, idOf), was: it => it.priority || "—" };
 }
-function partPct(v) { return { ...partField("percentDone", "% завершения", v, v + "%", it => it.percentDone || 0), was: it => (it.percentDone || 0) + "%" }; }
+function partPct(v) { return { ...partField("percentDone", "% завершения", v, v + "%", it => it.percentDone || 0), was: it => (it.percentDone || 0) + "%",
+  vals: it => (it.percentDone || 0) === v || isRolled(it.id) ? null : { before: { percentDone: it.percentDone || 0 }, after: { percentDone: v } } }; }
 // manual: true/false — сменить режим дат, null — не трогать
 function partDates(start, due, manual = null) {
   return { key: "dates", group: "dates", name: "Сроки", start, due, manual, was: datesText,
@@ -2633,6 +2659,14 @@ function pctRow(p) {
 }
 function pctBlock(ids) {
   if (!S.cfg.pct) return "";
+  const roll = rollShown(), own = ids.filter(i => !roll.has(i));
+  if (!own.length) {   // только родители: % считается, руками не меняется
+    const vs = ids.map(i => roll.get(i)), same = vs.every(x => x === vs[0]), avg = Math.round(vs.reduce((a, b) => a + b, 0) / vs.length);
+    const op = ids.length === 1 ? S.items.get(ids[0]).percentDone : undefined;
+    return `<h4>% завершения</h4><div class="pctctl ro"><div class="pct"><span style="width:${avg}%;background:${pctColor(avg)}"></span></div><b>${same ? vs[0] + "%" : "разные"}</b></div>` +
+      `<div class="explain">Считается по вложенным задачам, вручную не меняется (настройка в ⚙).` +
+      (op !== undefined && (op || 0) !== vs[0] ? ` В OpenProject сейчас ${op == null ? "–" : op + "%"}.` : "") + `</div>`;
+  }
   const vals = ids.map(i => pctShown(S.items.get(i)));
   const differ = !vals.every(x => x === vals[0]);
   const v = differ ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : vals[0];
@@ -2640,18 +2674,20 @@ function pctBlock(ids) {
     `title="${S.view ? "Режим просмотра" : `Колесо мыши: ±${S.cfg.step}% (с Shift — ±1%). Можно нажать или потянуть по полосе.`}">` +
     `<div class="pct"><span style="width:${v}%;background:${pctColor(v)}"></span></div><b>${differ ? "разные" : v + "%"}</b></div>` +
     (S.view ? "" : `<div class="explain">Колесо: ±${S.cfg.step}%, с Shift — ±1%; можно нажать или потянуть по полосе, стрелки ← →. ` +
-      `В OpenProject — по кнопке «Сохранить в OpenProject».</div>`);
+      `В OpenProject — по кнопке «Сохранить в OpenProject».` + (own.length < ids.length ? " Родительских задач не касается: их % считается по вложенным." : "") + `</div>`);
 }
 // Значение на экране: несохранённое, если есть, иначе как в OpenProject
 function pctShown(it) {
+  const roll = rollShown().get(it.id);
+  if (roll !== undefined) return roll;   // считается по вложенным
   const p = (S.multi.has(it.id) && pend(multiIds())?.get("percentDone")) || S.pendings.get(String(it.id))?.get("percentDone");
   return p ? p.value : it.percentDone || 0;
 }
 // Нарисовать значение на плитке, не перерисовывая схему
-function paintPct(id) {
+function paintPct(id, val) {
   const el = document.querySelector(`#canvas .wp[data-id="${id}"] .pctrow, #canvas .frame[data-id="${id}"] .pctrow`), it = S.items.get(id);
   if (!el || !it) return;
-  const v = pctShown(it);
+  const v = val ?? pctShown(it);
   el.title = `Завершено: ${v}%`;
   el.querySelector(".pct > span").style.cssText = `width:${v}%;background:${pctColor(v)}`;
   el.querySelector(".pctv").textContent = v + "%";
@@ -2844,6 +2880,9 @@ async function openSettings(showHelp) {
     [["Задачи с подзадачами", "Task"], ["Фазы", "Phase"]].map(([t, k]) => `<div class="set-row set-head"><span>${t}:</span>` +
       `<label><input type="checkbox" data-head="headPpl${k}" ${S.cfg["headPpl" + k] ? "checked" : ""}> исполнители и проверяющие</label>` +
       `<label><input type="checkbox" data-head="headPct${k}" ${S.cfg["headPct" + k] ? "checked" : ""}> % завершения</label></div>`).join("") +
+    `<label class="set-row"><input type="checkbox" id="setAuto" ${S.cfg.autoPct ? "checked" : ""}> автоматически считать % у родительских задач и фаз</label>` +
+    `<div class="explain"><b>Выключено:</b> само ничего не считается, % у родителей вы ставите и сохраняете вручную, как у обычных задач.</div>` +
+    `<div class="explain"><b>Включено:</b> % родителя — среднее по вложенным задачам (закрытые учитываются, «Отклонена» — нет), вручную он не меняется. В OpenProject записывается вместе с вашей правкой подзадачи; если задачи изменил кто-то другой, LazyOP предложит пересчитать.</div>` +
     `<div class="explain" id="setHeadOff">Проценты сейчас скрыты везде: включите «показывать % завершения» выше.</div>` +
     `<h4>Автоматическая раскладка</h4>` +
     `<div class="explain">Как выстраиваются плитки после нажатия «Сбросить расположение» (и в фазах, где плитки ещё не двигали).</div>` +
@@ -2863,10 +2902,17 @@ async function openSettings(showHelp) {
   // Общая галочка % главнее: без неё полос нет и в шапках рамок
   const headPct = () => {
     body.querySelectorAll('[data-head^="headPct"]').forEach(x => { x.disabled = !S.cfg.pct; });
+    $("#setAuto").disabled = !S.cfg.pct;
     $("#setHeadOff").hidden = S.cfg.pct;
   };
   headPct();
   $("#setPct").onchange = e => { S.cfg.pct = e.target.checked; localStorage.setItem("lazyop.pct", S.cfg.pct ? "1" : "0"); headPct(); render(); };
+  $("#setAuto").onchange = e => {
+    S.cfg.autoPct = e.target.checked;
+    localStorage.setItem("lazyop.autoPct", S.cfg.autoPct ? "1" : "0");
+    S.rollSkip = null;
+    render();
+  };
   body.querySelectorAll("[data-head]").forEach(x => x.onchange = () => {
     S.cfg[x.dataset.head] = x.checked;
     localStorage.setItem("lazyop." + x.dataset.head, x.checked ? "1" : "0");
@@ -3316,13 +3362,14 @@ async function stepHistory(back) {
   const h = from.at(-1);
   if (!h) return toast(back ? "Отменять нечего." : "Повторять нечего.");
   histBusy = true;
+  let note = "";
   try {
     if (h.local) {
       (back ? h.undoLocal : h.redoLocal)();
       render();
     } else if (h.run) {
       // Связи (стрелки): своя отмена — удалить/создать заново
-      await h.run(back);
+      note = await h.run(back) || "";
       await load({ except: S.sel });
     } else {
       await applyChange(h, back ? h.before : h.after);
@@ -3331,7 +3378,7 @@ async function stepHistory(back) {
     }
     from.pop();
     to.push(h);
-    toast((back ? "Отменено: " : "Повторено: ") + h.label);
+    toast((back ? "Отменено: " : "Повторено: ") + h.label + (note ? "." + note : ""), !!note, note ? 12000 : 3500);
   } catch (e) {
     toast((back ? "Не отменено: " : "Не повторено: ") + e.message +
           (/lock|conflict|409|meantime/i.test(e.message) ? ". Задачу уже изменили в OpenProject — нажмите «Обновить»." : ""), true, 9000);
@@ -3359,6 +3406,7 @@ function renderDraftPanel(it) {
     `<h4>Приоритет</h4><select id="dPrio" style="width:100%">${(S.meta.priorities || []).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select>` +
     `<h4>Описание</h4><textarea id="dDesc" style="width:100%;min-height:90px"></textarea>` +
     `<p class="explain">Номер задачи OpenProject присвоит сам при создании. Сроки — в ручном режиме.</p>` +
+    rollNote("После создания изменится % родителей:", { extra: it }) +
     `<div class="btns"><button class="primary" id="dCreate">Создать в OpenProject</button><button id="dDrop">Удалить черновик</button></div>`;
   $("#dSubject").value = it.subject;
   $("#dType").value = it.type.id;
@@ -3409,9 +3457,10 @@ function renderDraftPanel(it) {
       S.drafts.delete(it.id);
       if (S.place[it.id]) { S.place[res.id] = S.place[it.id]; delete S.place[it.id]; savePlace(); }
       S.sel = res.id;
+      const rolled = await rollAfter([res.id]);
       await load();
       revealItem(res.id);
-      toast(`Создана #${res.id} «${it.subject.trim()}»`);
+      toast(`Создана #${res.id} «${it.subject.trim()}».` + rolled, false, rolled ? 6000 : 3500);
     } catch (err) {
       e.target.disabled = false;
       toast("Не создано: " + err.message, true, 9000);
@@ -3443,7 +3492,7 @@ function askMove(id, toParent) {
 const whereIs = p => p && S.items.has(p) ? "внутри «" + S.items.get(p).subject + "»" : "верхний уровень";
 function partParent(ids, toParent) {
   const now = toParent || null, one = ids.length === 1;
-  return { key: "parent", group: "parent", name: "Где находится", will: whereIs(now), was: x => whereIs(x.parent),
+  return { key: "parent", group: "parent", value: now, name: "Где находится", will: whereIs(now), was: x => whereIs(x.parent),
     note: (one ? `Номер #${ids[0]} при переносе останется прежним.` : "Номера задач останутся прежними.") +
       (ids.some(i => descendants(i).size) ? ` Вложенные задачи переедут вместе с ${one ? "ней" : "ними"}.` : ""),
     vals: x => (x.parent || null) === now ? null : { before: { parent: x.parent || null }, after: { parent: now } } };
@@ -3551,13 +3600,13 @@ function pasteSel(at, into) {
 }
 
 // ---------- удаление ----------
-function confirmDialog(title, html, okText) {
+function confirmDialog(title, html, okText, danger = true) {
   return new Promise(resolve => {
     const bg = document.createElement("div");
     bg.className = "modal-bg";
     bg.innerHTML = `<div class="modal" role="dialog"><div class="modal-head"><h2>${esc(title)}</h2><button class="close" data-x>×</button></div>` +
       `<div class="modal-body">${html}<div class="foot" style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">` +
-      `<button data-x>Отмена</button><button class="primary" data-ok style="background:var(--err);border-color:var(--err)">${esc(okText)}</button></div></div></div>`;
+      `<button data-x>Отмена</button><button class="primary" data-ok${danger ? ' style="background:var(--err);border-color:var(--err)"' : ""}>${esc(okText)}</button></div></div></div>`;
     document.body.appendChild(bg);
     const done = v => { bg.remove(); document.removeEventListener("keydown", key, true); resolve(v); };
     const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(false); } };
@@ -3580,13 +3629,16 @@ async function deleteItem(id) {
   const ok = await confirmDialog("Удалить навсегда?",
     `<p>#${id} «${esc(it.subject)}» (${esc(it.type.name)}) будет удалена из OpenProject. <b>Отменить это нельзя.</b></p>` +
     (rels ? `<p class="explain">Её связи (${rels}) тоже исчезнут.</p>` : "") +
-    `<p class="explain">Если задачу просто не будут делать, лучше поставить статус «Отклонена» — её можно вернуть.</p>`,
+    `<p class="explain">Если задачу просто не будут делать, лучше поставить статус «Отклонена» — её можно вернуть.</p>` +
+    rollNote("Вместе с удалением изменится % родителей:", { without: id }),
     "Удалить навсегда");
   if (!ok) return;
   try {
+    const chain = rollChain([id]);
     await api("/api/delete", { id });
     if (S.sel === id) S.sel = null;
-    toast(`#${id} удалена`);
+    const rolled = await rollAfter([], chain);
+    toast(`#${id} удалена.` + rolled, false, rolled ? 6000 : 3500);
     await load();
   } catch (e) { toast("Не удалено: " + e.message, true, 9000); }
 }
@@ -3788,10 +3840,11 @@ function openCopy(src, targetParent) {
       close();
       S.sel = res.id;
       S.clip = null;   // копия вставлена — пунктир «в буфере» больше не нужен
+      const rolled = await rollAfter([res.id]);
       await load();
       scrollToItem(res.id);
       if (res.errors.length) toast(`Копия #${res.id} создана, но: ${res.errors.join("; ")}`, true, 10000);
-      else toast(`Создана копия #${res.id}`);
+      else toast(`Создана копия #${res.id}.` + rolled, false, rolled ? 6000 : 3500);
     } catch (e) {
       $("#cpOk").disabled = false;
       toast("Копия не создана: " + e.message, true, 9000);
@@ -4287,7 +4340,7 @@ document.addEventListener("keydown", e => {
   if (k === "x" && S.sel) { e.preventDefault(); copySel("cut"); }
   if (k === "v") { e.preventDefault(); pasteSel(); }
 });
-$("#reload").onclick = () => load();
+$("#reload").onclick = () => { S.rollSkip = null; load(); };
 $("#undoBtn").onclick = () => stepHistory(true);
 $("#redoBtn").onclick = () => stepHistory(false);
 $("#showClosed").onchange = e => { S.showClosed = e.target.checked; render(); };
