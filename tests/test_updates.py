@@ -109,6 +109,21 @@ class CheckTest(unittest.TestCase):
         self.assertFalse(info["newer"])
         self.assertIn("нет сети", info["error"])
 
+    def test_error_keeps_found_version(self):
+        answers = [release("v99.0.0"), OSError("нет сети")]
+
+        def fetch(url):
+            a = answers.pop(0)
+            if isinstance(a, Exception):
+                raise a
+            return a
+        u = Updater(fetch=fetch)
+        u.check()
+        info = u.check(force=True)
+        self.assertTrue(info["newer"])
+        self.assertIn("нет сети", info["error"])
+        self.assertIsNotNone(u.info["asset"])
+
     def test_download_checks_and_runs(self):
         data = b"12345"
         r = release("v99.0.0")

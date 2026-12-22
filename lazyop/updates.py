@@ -124,6 +124,9 @@ class Updater:
             except Exception as e:   # нет сети, лимит GitHub и т. п. — молча, повторим позже
                 info = {"current": APP_VERSION, "newer": False, "error": str(e)[:200]}
                 self.next_at = time.time() + RETRY_AFTER
+                if self.info and self.info.get("newer"):   # найденную раньше версию сбой сети не отменяет
+                    self.info = {**self.info, "error": info["error"]}
+                    return self.info
             self.info = info
             return info
 

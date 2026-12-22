@@ -133,6 +133,20 @@
     if (!bar || !bar.querySelector("[data-u=get]:disabled")) showBar();
   }
 
+  // Кнопка «Проверить обновления» в ⚙: спросить GitHub сейчас. «Не сейчас» отменяется — человек сам спросил
+  window.LazyOPupdate = {
+    async check() {
+      const d = await get("/api/update/check?force=1");
+      if (d.newer) {
+        info = d;
+        sessionStorage.removeItem(LATER);
+        if (!bar || !bar.querySelector("[data-u=get]:disabled")) showBar();
+      }
+      return d;
+    },
+    install() { const b = bar && bar.querySelector("[data-u=get]"); if (b && !b.disabled) b.click(); },
+  };
+
   whatsNew();
   check();
   setInterval(check, 15 * 60 * 1000);   // сервер всё равно спрашивает GitHub не чаще раза в час

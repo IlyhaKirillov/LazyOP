@@ -250,6 +250,8 @@
   .ov-people span { display: inline-flex; align-items: center; gap: 4px; }
   .gear { font-size: 16px; padding: 2px 8px; line-height: 1; }
   .set-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  #setUpdSt[hidden] { display: none; }
+  #setBody div.set-row { flex-wrap: wrap; }
   .set-row input[type=number] { width: 64px; }
   .help-table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.45; margin-top: 6px; }
   .help-table th, .help-table td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
@@ -2746,7 +2748,9 @@ async function openSettings(showHelp) {
   try { ver = (await api("/api/changelog?since=")).current; } catch { /* версия не обязательна */ }
   body.innerHTML =
     `<div class="set-row"><b>LazyOP ${esc(ver)}</b><button id="setNews" type="button">Что нового</button>` +
+      `<button id="setUpd" type="button" title="Спросить GitHub сейчас, не дожидаясь ежечасной проверки">Проверить обновления</button>` +
       `<button id="setTour" type="button" title="Короткий гайд с анимациями: проект, фазы и задачи, сроки, люди, связи">Показать приветствие</button></div>` +
+    `<div class="set-row" id="setUpdSt" role="status" hidden></div>` +
     `<h4>Отображение</h4>` +
     `<label class="set-row"><input type="checkbox" id="setPct" ${S.cfg.pct ? "checked" : ""}> показывать % завершения на плитках и в панели</label>` +
     `<label class="set-row">Шаг колеса для % завершения: <input type="number" id="setStep" min="1" max="50" value="${S.cfg.step}"> % (с Shift — 1%)</label>` +
@@ -2783,6 +2787,24 @@ async function openSettings(showHelp) {
     render();
   });
   $("#setTour").onclick = () => { close(); window.LazyOPtour?.open(0); };
+  $("#setUpd").onclick = async e => {
+    const b = e.currentTarget, st = $("#setUpdSt");
+    b.disabled = true; st.hidden = false; st.textContent = "Проверяю…";
+    try {
+      const d = await window.LazyOPupdate.check();
+      if (d.error) st.innerHTML = `<span class="err">Не удалось проверить: ${esc(d.error)}</span>`;
+      else if (!d.newer) st.textContent = `Обновлений нет, у вас последняя версия (${d.current}).`;
+      else {
+        st.innerHTML = `<span>Вышла версия <b>${esc(d.latest)}</b></span>` + (d.asset
+          ? `<button type="button" class="primary">Скачать и установить</button>`
+          : `<a href="${esc(d.page)}" target="_blank" rel="noopener">Открыть страницу релиза</a>`);
+        // Ход скачивания — в полосе под шапкой
+        const go = st.querySelector("button");
+        if (go) go.onclick = () => { close(); window.LazyOPupdate.install(); };
+      }
+    } catch (err) { st.innerHTML = `<span class="err">Не удалось проверить: ${esc(err.message || err)}</span>`; }
+    b.disabled = false;
+  };
   $("#setNews").onclick = async () => {
     try {
       const d = await api("/api/changelog?since=0.0.0");
