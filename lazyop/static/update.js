@@ -122,7 +122,7 @@
       } else if (d.state === "error") {
         clearInterval(polling);
         btn.disabled = false;
-        setStatus(`<span class="err">Ошибка: ${esc(d.error)}</span> <a href="${esc(info.page)}" target="_blank" rel="noopener">скачать вручную</a>`);
+        setStatus(netHelp("Не удалось скачать обновление.", d.error));
       }
     }, 500);
   }
@@ -132,6 +132,12 @@
     if (!info.newer || sessionStorage.getItem(LATER) === info.latest) return;
     if (!bar || !bar.querySelector("[data-u=get]:disabled")) showBar();
   }
+
+  // GitHub без VPN открывается не из всех сетей (1.14.1, случай пользователя: WinError 10051)
+  const RELEASES = "https://github.com/IlyhaKirillov/LazyOP/releases";
+  const netHelp = (title, err) => `<span class="err">${title}</span> Включите VPN и попробуйте ещё раз или скачайте установщик последней версии: ` +
+    `<a href="${RELEASES}" target="_blank" rel="noopener">${RELEASES.replace("https://", "")}</a>` +
+    `<span class="muted" style="display:block;font-size:11.5px;margin-top:3px">Подробности: ${esc(err)}</span>`;
 
   // Кнопка «Проверить обновления» в ⚙: спросить GitHub сейчас. «Не сейчас» отменяется — человек сам спросил
   window.LazyOPupdate = {
@@ -144,6 +150,7 @@
       }
       return d;
     },
+    errorHtml: err => netHelp("Не удалось связаться с GitHub.", err),
     install() { const b = bar && bar.querySelector("[data-u=get]"); if (b && !b.disabled) b.click(); },
   };
 

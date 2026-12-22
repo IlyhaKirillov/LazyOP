@@ -2851,7 +2851,7 @@ async function openSettings(showHelp) {
     b.disabled = true; st.hidden = false; st.textContent = "Проверяю…";
     try {
       const d = await window.LazyOPupdate.check();
-      if (d.error) st.innerHTML = `<span class="err">Не удалось проверить: ${esc(d.error)}</span>`;
+      if (d.error) st.innerHTML = `<div>${window.LazyOPupdate.errorHtml(d.error)}</div>`;
       else if (!d.newer) st.textContent = `Обновлений нет, у вас последняя версия (${d.current}).`;
       else {
         st.innerHTML = `<span>Вышла версия <b>${esc(d.latest)}</b></span>` + (d.asset
