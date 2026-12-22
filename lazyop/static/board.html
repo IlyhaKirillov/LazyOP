@@ -247,7 +247,51 @@
   .ov-it .sub { display: block; color: var(--muted); font-size: 11px; }
   .ov-ed select { margin: 4px 0 6px; }
   .ov-people { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; }
-  .ov-people span { display: inline-flex; align-items: center; gap: 4px; }
+  .ov-people .pn { display: inline-flex; align-items: center; gap: 4px; }
+  /* люди (1.14.0): имена кликабельны, назначение щелчком, окна «Просмотр задач» и «Профиль» */
+  .pn, .wper, .pchoose .person { cursor: pointer; }
+  .pn:hover, .wper:hover > span:last-child, .pchoose .person:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .wper.new > span:last-child { color: var(--brt-orange); font-weight: 600; }
+  #pickBar { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 8; display: flex; gap: 8px; align-items: center; max-width: calc(100% - 20px);
+             background: var(--card); color: var(--text); border: 2px solid var(--brt-orange); border-radius: 10px; padding: 6px 10px; font-size: 13px; box-shadow: 0 6px 22px rgba(0,0,0,.35); }
+  #pickBar button { flex: none; padding: 3px 10px; font-size: 12px; }
+  .picking #wrap, .picking #wrap * { cursor: crosshair !important; }
+  .picking #canvas .wp:hover, .picking #canvas .frame:has(> .frame-head:hover) { outline: 3px solid var(--brt-orange); }
+  .picking #tree .trow:hover { outline: 2px solid var(--brt-orange); outline-offset: -2px; }
+  .pwin { position: fixed; width: 350px; max-width: calc(100vw - 12px); max-height: min(76vh, 680px); display: flex; flex-direction: column; background: var(--card); color: var(--text);
+          border: 1px solid var(--line); border-top: 3px solid var(--brt-orange); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.4); font-size: 13px; }
+  .pwin.profile { width: 430px; }
+  .pw-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); cursor: move; font-weight: 600; user-select: none; }
+  .pw-head .t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+  .pw-x { border: 0; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; width: 28px; height: 28px; padding: 0; border-radius: 6px; cursor: pointer; }
+  .pw-x:hover { color: var(--text); background: var(--chip); }
+  .pw-body { overflow: auto; padding: 8px 12px 12px; }
+  .pw-card { display: flex; gap: 14px; align-items: center; padding: 6px 0 4px; }
+  .pw-card > .av { flex: none; }
+  .pw-card h2 { margin: 0 0 4px; font-size: 18px; overflow-wrap: anywhere; }
+  .pw-mail { display: flex; align-items: center; gap: 4px; }
+  .pw-mail .mail { user-select: text; overflow-wrap: anywhere; }
+  .pw-proj { margin-top: 10px; }
+  .pw-pn { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 3px; margin-bottom: 4px; }
+  .pw-pn .muted { font-size: 11.5px; }
+  .pw-none { margin: 4px 0; font-size: 12.5px; }
+  .pw-tree .pw-tree { margin-left: 10px; padding-left: 8px; border-left: 2px solid var(--line); }
+  .pw-it { display: flex; gap: 6px; align-items: flex-start; padding: 4px 6px; border-left: 3px solid var(--tc); border-radius: 4px; margin: 3px 0; cursor: pointer; line-height: 1.3; }
+  .pw-it:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .pw-it .n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .pw-it b { font-weight: 600; }
+  .pw-it.par:not(.dim) { background: color-mix(in srgb, var(--tc) 14%, transparent); }
+  .pw-it.dim { border-left-style: dotted; color: var(--muted); font-size: 12px; padding-top: 2px; padding-bottom: 2px; }
+  .pw-it.dim b { font-weight: 400; }
+  .pw-it .sub { display: block; color: var(--muted); font-size: 11.5px; }
+  .pw-it .sub.od { color: var(--err); white-space: nowrap; }
+  .pw-it .uns { color: var(--brt-orange); }
+  .pw-role { flex: none; font-size: 10.5px; font-weight: 700; line-height: 16px; padding: 0 6px; border-radius: 8px; color: #fff; background: #18639F; }
+  .pw-role.r { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--muted); }
+  .pw-body details { margin: 6px 0 0; }
+  .pw-body summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .pw-new { width: 100%; margin-top: 10px; padding: 8px; border: 1px dashed var(--muted); background: transparent; }
+  .pw-new:hover { border-color: var(--brt-orange); }
   .gear { font-size: 16px; padding: 2px 8px; line-height: 1; }
   .set-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
   #setUpdSt[hidden] { display: none; }
@@ -587,7 +631,8 @@ function avatarHtml(href, name, size = 20) {
   return `<img class="av" src="/avatar/${m[1]}" alt="" style="${style}" title="${esc(name)}" ` +
     `onerror="this.outerHTML=this.dataset.f" data-f="${esc(ini)}">`;
 }
-const personChip = p => `<span class="person">${avatarHtml(p.href, p.name, 22)}${esc(p.name)}</span>`;
+const personData = p => `data-ph="${esc(p.href)}" data-pn="${esc(p.name)}" title="${esc(p.name)} — профиль, задачи, назначить"`;
+const personChip = p => `<span class="person" ${personData(p)}>${avatarHtml(p.href, p.name, 22)}${esc(p.name)}</span>`;
 
 // ---------- загрузка ----------
 async function init() {
@@ -1062,6 +1107,7 @@ function render() {
   renderPanel();
   markUnsaved();
   renderOverdue();
+  if (window.refreshPersonWins) refreshPersonWins();
 }
 
 function renderTree() {
@@ -1205,6 +1251,13 @@ function frameEl(it, b) {
   return f;
 }
 
+// Люди так, как они станут после сохранения; добавленные, но ещё не сохранённые — isNew
+function shownPeople(it, key) {
+  const p = S.pendings?.get(String(it.id))?.get(key);
+  if (!p) return it[key];
+  const all = allPeople();
+  return p.hrefs.map(h => ({ href: h, name: all.get(h) || h, isNew: !it[key].some(x => x.href === h) }));
+}
 function cardEl(it, b) {
   const c = document.createElement("div");
   const od = overdueDays(it);
@@ -1216,8 +1269,8 @@ function cardEl(it, b) {
   if (b.h) c.style.height = b.h + "px";
   c.style.setProperty("--tc", it.type.color || "#888");
   const who = (label, list) => list.length
-    ? `<div class="who"><span class="lb">${label}</span><div>${list.map(p => `<div class="wper" title="${esc(p.name)}">${avatarHtml(p.href, p.name, 16)}<span>${esc(shortName(p.name))}</span></div>`).join("")}</div></div>` : "";
-  const ppl = [who("Исп:", it.assignees), who("Пров:", it.reviewers)].filter(Boolean).join('<div class="ppl-sep"></div>');
+    ? `<div class="who"><span class="lb">${label}</span><div>${list.map(p => `<div class="wper${p.isNew ? " new" : ""}" ${personData(p)}>${avatarHtml(p.href, p.name, 16)}<span>${esc(shortName(p.name))}</span></div>`).join("")}</div></div>` : "";
+  const ppl = [who("Исп:", shownPeople(it, "assignees")), who("Пров:", shownPeople(it, "reviewers"))].filter(Boolean).join('<div class="ppl-sep"></div>');
   c.innerHTML =
     `<div class="wp-top"><span>${it.draft ? "новая" : "#" + it.id}</span><span class="ttype">${esc(it.type.name)}</span><span class="grow"></span>` +
       `<span class="pill" style="--sc:${esc(it.status.color || "")}">${esc(it.status.name)}</span></div>` +
@@ -1234,6 +1287,8 @@ function cardEl(it, b) {
     // Нажатие на даты уже выделенной плитки — календарь (первое нажатие просто выделяет)
     const d = e.target.closest(".wp-dates");
     if (e.ctrlKey || e.metaKey) return toggleMulti(it.id);
+    const pn = e.target.closest(".wper");
+    if (pn) return personMenu(e.clientX, e.clientY, { href: pn.dataset.ph, name: pn.dataset.pn });
     if (d && S.sel === it.id && !it.draft && !S.view) return ACTIONS.dates(d);
     select(it.id);
   });
@@ -2288,7 +2343,6 @@ function renderPanel() {
   // Выбрали новое значение, но ещё не сохранили — показываем «было → станет»
   const pp = pend([it.id]);
   const pv = (key, now) => pp?.get(key) ? `<span class="muted">${now} →</span> <b class="pv-new">${esc(pp.get(key).will)}</b>` : null;
-  const shownPeople = key => { const p = pp?.get(key); return p ? p.hrefs.map(h => ({ href: h, name: allPeople().get(h) || h })) : it[key]; };
   // Сами имена — кнопка-шторка: клик открывает список с галочками
   const peopleBlock = (list, act) => `<button class="pchoose" data-act="${act}" title="Нажмите, чтобы выбрать">` +
     (list.length ? list.map(personChip).join("") : '<span class="muted">никого</span>') + `<span class="arr">▾</span></button>`;
@@ -2310,8 +2364,8 @@ function renderPanel() {
     mode +
     pendBox([it.id]) +
     `<h4>Люди</h4>` +
-    `<div class="explain">${esc(S.fields.assignee)}</div>${peopleBlock(shownPeople("assignees"), "assignees")}` +
-    `<div class="explain">${esc(S.fields.reviewer)}</div>${peopleBlock(shownPeople("reviewers"), "reviewers")}` +
+    `<div class="explain">${esc(S.fields.assignee)}</div>${peopleBlock(shownPeople(it, "assignees"), "assignees")}` +
+    `<div class="explain">${esc(S.fields.reviewer)}</div>${peopleBlock(shownPeople(it, "reviewers"), "reviewers")}` +
     `<h4>Где находится</h4>` +
     `<div class="line">${parent ? `Внутри: <span class="lnk" data-go="${parent.id}">${esc(parent.subject)}</span>` +
       ` <button class="xbtn" data-act="unparent" title="Вынести на верхний уровень (номер не изменится)">×</button>` : "На верхнем уровне проекта"}</div>` +
@@ -2370,7 +2424,9 @@ function putPart(ids, part, quiet) {
   if (ids.some(i => part.vals(S.items.get(i)))) m.set(part.key, part);
   else m.delete(part.key);   // вернули прежнее значение — менять нечего
   if (m.size) S.pendings.set(k, m); else S.pendings.delete(k);
-  if (!quiet) { renderPanel(); markUnsaved(); }
+  if (quiet) return;
+  if (part.group === "people") return render();   // имена видны и на плитке
+  renderPanel(); markUnsaved();
 }
 function dropGroupPend() {
   let n = 0;
@@ -2416,11 +2472,13 @@ $("#panel").addEventListener("click", e => {
   const what = b.dataset.pend, ids = scopeIds();
   if (what === "save") return void (viewBlock() || savePending(b));
   const m = pend(ids), key = what === "drop" ? b.dataset.key : null;
+  const people = [...(m?.values() || [])].some(p => p.group === "people" && (!key || p.key === key));
   if (!key || key === "parent") S.moveSlot = null;
   if (!key || key === "subject") S.titleEdit = null;
   if (!key || (key === "description" && ids.length === 1)) S.descEdit = null;
   if (key) m?.delete(key);
   if (!key || !m?.size) S.pendings.delete(ids.join(","));
+  if (people) return render();
   for (const i of ids) paintPct(i);
   renderPanel();
   markUnsaved();
@@ -2710,7 +2768,7 @@ function renderOverview(notice) {
         }
         else if (w.id === "work_packages_overview") inner = ovBars();
         else if (w.id === "members") inner = d.members.length ? d.members.map(g => `<div class="explain"><b>${esc(g.role)}</b></div>` +
-            `<div class="ov-people">${g.people.map(p => `<span>${avatarHtml(p.href, p.name, 18)}${esc(p.name)}</span>`).join("")}</div>`).join("")
+            `<div class="ov-people">${g.people.map(p => `<span class="pn" ${personData(p)}>${avatarHtml(p.href, p.name, 18)}${esc(p.name)}</span>`).join("")}</div>`).join("")
           : `<p class="muted">Список участников недоступен.</p>`;
         else inner = `<p class="muted">Этот виджет LazyOP пока не показывает — <a href="${esc(d.url)}" target="_blank">открыть в OpenProject ↗</a></p>`;
         const canPen = w.id === "project_description" || w.id === "project_status";
@@ -2730,6 +2788,7 @@ const HELP_HTML = `<table class="help-table"><tbody>
   <tr><th>Значок «↗ фаза» / «↙ фаза» на плитке</th><td>Связь в виде порта, обычно с задачей из другой фазы. Щелчок — показать стрелку и окно связи (изменить, удалить), двойной щелчок — перейти к задаче. Длинные стрелки вместо значков — в ⚙.</td></tr>
   <tr><th>Порт или стрелка</th><td>Любую связь можно показать стрелкой или значками-портами на плитках: щёлкните по ней и переключите «порт ↔ стрелка» справа. Ctrl+щелчок по стрелкам и значкам — выделить несколько и переключить вместе.</td></tr>
   <tr><th>Щелчок по стрелке</th><td>Пояснение, «Изменить» и «Удалить связь». Кружки на концах тянутся по краю плитки, кружок в середине изгибает стрелку; двойной щелчок по кружку — как было.</td></tr>
+  <tr><th>Щелчок по имени человека</th><td>На плитке, в панели задачи и в «Обзоре»: «Профиль» (почта, проекты, задачи), «Просмотр задач» (список, из него же новая задача для человека), «Назначить исполнителем…» и «Назначить проверяющим…» — затем щёлкните по задаче. В OpenProject — после «Сохранить в OpenProject».</td></tr>
   <tr><th>Перетаскивание плитки</th><td>Внутри фазы — куда угодно (фаза растянется, мешающие соседи уедут вниз); на другую фазу — перенос в неё, номер сохранится; за рамку фазы — на верхний уровень.</td></tr>
   <tr><th>Задачу внутрь другой задачи</th><td>Потяните плитку и подержите над серединой другой задачи, пока не появится «вложить сюда». С зажатым Shift — сразу, и соседи не разъезжаются. Или правой кнопкой по задаче: «Создать подзадачу», «Вложить задачу…» (выбрать из списка, можно несколько), «Вложить вырезанное».</td></tr>
   <tr><th>Правая кнопка мыши</th><td>Меню: создать фазу, задачу, точку, мероприятие; копировать, вырезать, удалить.</td></tr>
@@ -3138,14 +3197,14 @@ function peoplePopover(anchor, { title, multi, selected, onDone }) {
 // В OpenProject она попадает по кнопке «Создать в OpenProject».
 S.drafts = new Map();
 let draftSeq = 0;
-function newDraft(type, parent, point) {
+function newDraft(type, parent, point, assignees = []) {
   const id = --draftSeq;
   const d = {
     id, draft: true, subject: "Новая " + type.name.toLowerCase(), lockVersion: 0,
     type: { id: type.id, name: type.name, color: type.color }, milestone: !!type.isMilestone,
     status: { id: 0, name: "черновик", closed: false, color: "#ffd28a" },
     start: null, due: null, manual: true, parent: parent || null,
-    assignees: [], reviewers: [], priority: (S.meta.priorities || []).find(p => p.isDefault)?.name || "",
+    assignees: assignees.map(p => ({ href: p.href, name: p.name })), reviewers: [], priority: (S.meta.priorities || []).find(p => p.isDefault)?.name || "",
     priorityId: (S.meta.priorities || []).find(p => p.isDefault)?.id || null, percentDone: null, description: "", url: "",
   };
   S.drafts.set(id, d);
@@ -3162,6 +3221,7 @@ function newDraft(type, parent, point) {
                 undoLocal: () => removeDraft(id), redoLocal: () => restoreDraft(d) });
   select(id, !point);   // создан там, где нажали, — схему не двигаем
   setTimeout(() => { const i = $("#dSubject"); if (i) { i.focus({ preventScroll: true }); i.select(); } }, 200);
+  return id;
 }
 function removeDraft(id) {
   S.drafts.delete(id);
@@ -4205,5 +4265,6 @@ applyView();
 
 init();
 </script>
+<script src="/static/people.js"></script>
 </body>
 </html>

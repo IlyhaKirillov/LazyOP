@@ -176,6 +176,22 @@
   .s5 .sw { animation-name: tr5-sw; } .s5 .kn { animation-name: tr5-knob; } .s5 .trk { animation-name: tr5-tr; } .s5 .prt { animation-name: tr5-port; }
   .s5 .prt { background: #F5A836; color: #2b1a00; font-size: 9.5px; font-weight: 700; line-height: 15px; border-radius: 8px; padding: 0 6px; }
 
+  /* 4а — люди: щелчок по имени, назначение */
+  .tr-stage:has(.s10) { --D: 10s; }
+  @keyframes tr10-cur { 0% { transform: translate(250px,230px); } 10%,16% { transform: translate(84px,92px); } 28%,34% { transform: translate(150px,184px); }
+    50%,56% { transform: translate(400px,90px); } 72%,100% { transform: translate(470px,225px); } }
+  @keyframes tr10-k1 { 0%,12% { opacity: 0; transform: translate(86px,94px) scale(.4); } 14% { opacity: 1; } 20%,100% { opacity: 0; transform: translate(86px,94px) scale(1.4); } }
+  @keyframes tr10-k2 { 0%,30% { opacity: 0; transform: translate(152px,186px) scale(.4); } 32% { opacity: 1; } 38%,100% { opacity: 0; transform: translate(152px,186px) scale(1.4); } }
+  @keyframes tr10-k3 { 0%,52% { opacity: 0; transform: translate(402px,92px) scale(.4); } 54% { opacity: 1; } 60%,100% { opacity: 0; transform: translate(402px,92px) scale(1.4); } }
+  @keyframes tr10-menu { 0%,14% { opacity: 0; transform: scale(.9); } 17%,33% { opacity: 1; transform: none; } 36%,100% { opacity: 0; } }
+  @keyframes tr10-hl { 0%,26% { background: transparent; } 28%,100% { background: color-mix(in srgb, var(--accent) 25%, transparent); } }
+  @keyframes tr10-bar { 0%,34% { opacity: 0; } 38%,54% { opacity: 1; } 57%,100% { opacity: 0; } }
+  @keyframes tr10-aim { 0%,46% { outline: 0 solid transparent; } 49%,55% { outline: 3px solid var(--brt-orange); } 58%,100% { outline: 0 solid transparent; } }
+  @keyframes tr10-new { 0%,55% { opacity: 0; } 58%,96% { opacity: 1; } 100% { opacity: 0; } }
+  .s10 .tr-cur { animation-name: tr10-cur; } .s10 .c1 { animation-name: tr10-k1; } .s10 .c2 { animation-name: tr10-k2; } .s10 .c3 { animation-name: tr10-k3; }
+  .s10 .menu { animation-name: tr10-menu; } .s10 .hl { animation-name: tr10-hl; } .s10 .bar { animation-name: tr10-bar; }
+  .s10 .aim { animation-name: tr10-aim; } .s10 .new { animation-name: tr10-new; }
+
   /* 6 — двигать плитки и схему */
   @keyframes tr6-cur { 0% { transform: translate(300px,230px); } 10%,14% { transform: translate(90px,96px); } 36%,40% { transform: translate(300px,156px); }
     52%,70% { transform: translate(400px,214px); } 84%,100% { transform: translate(340px,190px); } }
@@ -325,6 +341,22 @@
       </div>`,
       text: `<p>Выделите задачу — справа откроется её панель. <b>Сроки</b>: нажмите на даты, в календаре выберите поле «Начало» или «Окончание», затем день. <b>Люди</b>: нажмите на имена — откроется список участников с галочками, искать можно по-русски.</p>
         <p>Название и описание меняются кнопкой «✎ изменить», статус и приоритет — в списках вверху панели. Перед записью LazyOP всегда покажет «Сохранить в OpenProject».</p>`,
+    },
+    {
+      title: "Люди: щелчок по имени",
+      stage: `<div class="s10">
+        <div class="tr-tile" style="left:30px;top:44px;width:170px;height:66px"><b>Схема</b><i>10.01 – 15.01</i><i style="display:block;margin-top:4px;text-decoration:underline">Тестов И.</i></div>
+        <div class="tr-tile tr-anim aim" style="left:330px;top:64px;width:170px;height:66px"><b>Разводка</b><i>16.01 – 24.01</i>
+          <i class="tr-anim new" style="display:block;margin-top:4px;color:var(--brt-orange);font-weight:700">Тестов И.</i></div>
+        <div class="tr-menu tr-anim menu" style="left:88px;top:98px;width:200px">
+          <div style="color:var(--muted)">Иван Тестов</div><div>Профиль</div><div>Просмотр задач</div>
+          <div class="tr-anim hl">Назначить исполнителем…</div><div>Назначить проверяющим…</div></div>
+        <div class="tr-box tr-anim bar" style="position:absolute;left:190px;top:10px;border-color:var(--brt-orange)">Щёлкните по задаче: <b>Иван Тестов</b> — исполнитель</div>
+        <div class="tr-confirm tr-anim new" style="position:absolute;left:330px;top:150px;width:200px"><b>Не сохранено в OpenProject</b><div style="margin-top:4px"><span class="tr-btnm">Сохранить в OpenProject</span></div></div>
+        <div class="tr-click c1"></div><div class="tr-click c2"></div><div class="tr-click c3"></div>${CUR}
+      </div>`,
+      text: `<p>Имена на плитках, в панели и в «Обзоре» нажимаются. <b>«Назначить исполнителем…»</b> или <b>«проверяющим…»</b> — и щёлкните по задаче: имя появится на плитке, а в OpenProject уйдёт после «Сохранить в OpenProject».</p>
+        <p><b>«Просмотр задач»</b> — список задач человека: щелчок переносит к задаче, внизу «＋ Новая задача или фаза» — сразу с этим исполнителем. <b>«Профиль»</b> — почта, проекты и всё, за чем человек закреплён.</p>`,
     },
     {
       title: "Связи между задачами",

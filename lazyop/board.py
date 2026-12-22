@@ -196,6 +196,50 @@ def build_board(wps, rels, fields, statuses, types, base_url):
     }
 
 
+# ---------- профиль человека ----------
+
+def person_email(user):
+    """Почта из ответа /users/ID. Логин подходит, только если он сам похож на адрес."""
+    for v in (user.get("email"), user.get("login")):
+        if isinstance(v, str) and "@" in v:
+            return v
+    return ""
+
+
+def person_projects(memberships):
+    """[{id, name, roles}] — проекты человека; глобальные роли (без проекта) пропускаем."""
+    out = {}
+    for m in memberships or []:
+        links = m.get("_links", {})
+        proj = links.get("project") or {}
+        pid = _id_from_href(proj.get("href"))
+        if not pid:
+            continue
+        p = out.setdefault(pid, {"id": pid, "name": proj.get("title") or f"проект {pid}", "roles": []})
+        for r in links.get("roles") or []:
+            if r.get("title") and r["title"] not in p["roles"]:
+                p["roles"].append(r["title"])
+    return sorted(out.values(), key=lambda p: p["name"])
+
+
+def person_items(by_role, fields, statuses, types, base_url):
+    """Задачи человека из всех проектов: {"assignees": [wp…], "reviewers": [wp…]} → строки с ролями."""
+    st = {s["id"]: s for s in statuses}
+    ty = {t["id"]: t for t in types}
+    out = {}
+    for role, wps in by_role.items():
+        for wp in wps:
+            if wp["id"] not in out:
+                it = normalize_wp(wp, fields, st, ty, base_url)
+                links = wp.get("_links", {})
+                proj = links.get("project") or {}
+                out[wp["id"]] = {k: it[k] for k in ("id", "subject", "type", "milestone", "status", "start", "due", "parent")}
+                out[wp["id"]].update(parentTitle=(links.get("parent") or {}).get("title") or "", roles=[],
+                                     projectId=_id_from_href(proj.get("href")), project=proj.get("title") or "")
+            out[wp["id"]]["roles"].append(role)
+    return list(out.values())
+
+
 # ---------- совещания (только чтение) ----------
 
 def normalize_meeting(m, project_id, base_url):

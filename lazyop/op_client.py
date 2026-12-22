@@ -252,6 +252,22 @@ class OpenProjectClient:
         flt = [{"project": {"operator": "=", "values": [str(project_id)]}}]
         return self._get_all("/api/v3/memberships", {"filters": json.dumps(flt)})
 
+    # ---------- профиль человека ----------
+
+    def principal(self, kind: str, pid: int):
+        """Пользователь, группа или заглушка. Почту OP отдаёт, только если она не скрыта и хватает прав."""
+        return self._request("GET", f"/api/v3/{kind}/{int(pid)}")
+
+    def principal_memberships(self, pid: int):
+        flt = [{"principal": {"operator": "=", "values": [str(int(pid))]}}]
+        return self._get_all("/api/v3/memberships", {"filters": json.dumps(flt)})
+
+    def work_packages_by_person(self, field_key: str, pid: int, project_id=None):
+        """Задачи (с закрытыми), где человек стоит в поле field_key: одного проекта или всех сразу."""
+        flt = [{field_key: {"operator": "=", "values": [str(int(pid))]}}]
+        path = f"/api/v3/projects/{int(project_id)}/work_packages" if project_id else "/api/v3/work_packages"
+        return self._get_all(path, {"filters": json.dumps(flt)})
+
     def meetings(self, project_id: int):
         flt = [{"project_id": {"operator": "=", "values": [str(int(project_id))]}}]
         return self._get_all("/api/v3/meetings", {"filters": json.dumps(flt)})

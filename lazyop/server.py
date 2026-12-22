@@ -9,12 +9,14 @@ import os
 import sys
 import threading
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .board import (IMAGE_TYPES, build_board, normalize_overview, copy_body, new_body, normalize_attachment, normalize_meeting,
-                    normalize_relation, normalize_wp, people_links, split_meetings)
+                    normalize_relation, normalize_wp, people_links, person_email, person_items, person_projects,
+                    split_meetings)
 from .op_client import OpenProjectClient, OpenProjectError
 from .parser import parse
 from . import APP_VERSION
@@ -118,6 +120,48 @@ class App:
         except OpenProjectError:
             members = []
         return normalize_overview(project, grid, members, self.client.base_url)
+
+    PERSON_KINDS = ("users", "groups", "placeholder_users")
+
+    def person(self, kind: str, pid: int, project_id: int):
+        """Профиль: имя, почта, проекты и задачи человека во всех проектах. Чего сервер не отдал — None
+        (проекты, задачи) или пустая строка (почта): остальное показываем."""
+        if kind not in self.PERSON_KINDS:
+            raise ValueError("неизвестный вид участника")
+        meta = self.meta(project_id)
+
+        def attempt(fn):
+            try:
+                return fn()
+            except OpenProjectError:
+                return None
+        user = attempt(lambda: self.client.principal(kind, pid)) or {}
+        ms = attempt(lambda: self.client.principal_memberships(pid))
+        fields = meta["fields"]
+        roles = (("assignees", "assignee"), ("reviewers", "reviewer"))
+
+        def tasks(project=None):
+            got = {}
+            for role, f in roles:
+                got[role] = attempt(lambda: self.client.work_packages_by_person(fields[f]["key"], pid, project))
+                if got[role] is None:
+                    return None
+            return got
+        projects = None if ms is None else person_projects(ms)
+        got, unknown = tasks(), []
+        if got is None and projects:
+            # Поиск по всем проектам сразу сервер может не принять (поле включено не везде) — спрашиваем по одному
+            ids = [p["id"] for p in projects]
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                parts = dict(zip(ids, pool.map(tasks, ids)))
+            unknown = [i for i in ids if parts[i] is None]
+            if len(unknown) < len(ids):
+                got = {role: [w for p in parts.values() if p for w in p[role]] for role, _ in roles}
+        items = None
+        if got is not None:
+            items = person_items(got, fields, self.statuses(), meta["types"], self.client.base_url)
+        return {"name": user.get("name") or "", "email": person_email(user),
+                "projects": projects, "items": items, "unknown": unknown}
 
     # Статусы проекта OP (проверено на сервере 2026-12-21: все шесть отвечают 200)
     PROJECT_STATUSES = ("on_track", "at_risk", "off_track", "not_started", "finished", "discontinued")
@@ -540,6 +584,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._guard(lambda: app.meetings(int(q["project"])))
         if url.path == "/api/overview":
             return self._guard(lambda: app.overview(int(q["project"])))
+        if url.path == "/api/person":
+            return self._guard(lambda: app.person(q.get("kind", "users"), int(q["id"]), int(q["project"])))
         if url.path == "/api/meeting_attachments":
             return self._guard(lambda: app.meeting_attachments(int(q["id"])))
         if url.path in ("/", "/board"):
