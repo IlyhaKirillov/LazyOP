@@ -280,4 +280,5 @@ def normalize_overview(project, grid, memberships, base_url):
         "statusExplanation": (project.get("statusExplanation") or {}).get("raw") or "",
         "members": members,
         "url": f"{base_url}/projects/{ident}",
+        "canEdit": "update" in links,   # есть право менять проект (описание, статус)
     }

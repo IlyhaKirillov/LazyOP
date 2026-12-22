@@ -237,6 +237,10 @@ class OpenProjectClient:
     def project(self, project_id: int):
         return self._request("GET", f"/api/v3/projects/{project_id}")
 
+    def update_project(self, project_id: int, fields: dict):
+        """PATCH проекта (описание, статус, пояснение к статусу). У проекта нет lockVersion."""
+        return self._request("PATCH", f"/api/v3/projects/{int(project_id)}", body=fields)
+
     def overview_grid(self, identifier: str):
         """Сетка виджетов страницы «Обзор» проекта (None, если её нет)."""
         flt = [{"scope": {"operator": "=", "values": [f"/projects/{identifier}"]}}]

@@ -37,6 +37,11 @@ class OverviewTest(unittest.TestCase):
         self.assertEqual(o["statusExplanation"], "# Всё по плану")
         self.assertIn("example.org/a.gif", o["description"])
         self.assertEqual(o["url"], "https://op.example/projects/test-dept")
+        self.assertFalse(o["canEdit"])   # нет ссылки update — правки нет
+
+    def test_can_edit_with_update_link(self):
+        p = {**PROJECT, "_links": {**PROJECT["_links"], "update": {"href": "/api/v3/projects/99/form"}}}
+        self.assertTrue(normalize_overview(p, None, [], "https://op.example")["canEdit"])
 
     def test_members_grouped_by_role(self):
         ms = [_member(1, "Пётр Тестов", "Member"), _member(2, "Иван Тестов", "Project admin", "Member"),

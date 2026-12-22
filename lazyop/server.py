@@ -119,6 +119,27 @@ class App:
             members = []
         return normalize_overview(project, grid, members, self.client.base_url)
 
+    # Статусы проекта OP (проверено на сервере 2026-12-21: все шесть отвечают 200)
+    PROJECT_STATUSES = ("on_track", "at_risk", "off_track", "not_started", "finished", "discontinued")
+
+    def set_project(self, body: dict):
+        """Правка «Обзора»: описание, статус (код или пусто = «не задан»), пояснение к статусу."""
+        pid = int(body["project"])
+        patch = {}
+        if "description" in body:
+            patch["description"] = {"format": "markdown", "raw": str(body["description"] or "")}
+        if "statusExplanation" in body:
+            patch["statusExplanation"] = {"format": "markdown", "raw": str(body["statusExplanation"] or "")}
+        if "status" in body:
+            code = body["status"] or None
+            if code is not None and code not in self.PROJECT_STATUSES:
+                raise ValueError("неизвестный статус проекта")
+            patch["_links"] = {"status": {"href": f"/api/v3/project_statuses/{code}" if code else None}}
+        if not patch:
+            raise ValueError("нечего менять")
+        self.client.update_project(pid, patch)
+        return self.overview(pid)
+
     def meeting_attachments(self, meeting_id: int):
         base = self.client.base_url
         return {"items": [normalize_attachment(a, base) for a in self.client.meeting_attachments(meeting_id)]}
@@ -562,6 +583,8 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._json_body()
                 return {"item": app.set_fields(int(body["project"]), body)}
             return self._guard(set_fields)
+        if self.path == "/api/set_project":
+            return self._guard(lambda: app.set_project(self._json_body()))
         if self.path == "/api/copy":
             def copy():
                 body = self._json_body()
