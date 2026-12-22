@@ -239,6 +239,11 @@
                                                   width .32s cubic-bezier(.2,.8,.2,1), height .32s cubic-bezier(.2,.8,.2,1); }
   .frame.drop-into { border-style: solid; border-width: 3px; border-color: var(--brt-orange);
                      background: color-mix(in srgb, var(--brt-orange) 14%, transparent); }
+  /* Подержали плитку над серединой другой задачи — станет её подзадачей */
+  .wp.nest-into { outline: 3px solid var(--brt-orange); background: color-mix(in srgb, var(--brt-orange) 22%, var(--card)); opacity: 1; z-index: 6; }
+  .wp.nest-into::before { content: "вложить сюда"; position: absolute; left: 0; bottom: calc(100% + 6px); padding: 1px 8px; border-radius: 8px;
+                          background: var(--brt-orange); color: #2b1a00; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  #canvas.nesting .drag-src { opacity: .45; }
   /* Точка для стрелки: тянете из неё к другой задаче. Видна при наведении и у выделенной */
   .ldot { position: absolute; right: -8px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%;
           background: #4291d0; border: 2px solid var(--card); box-shadow: 0 0 0 1px #4291d0;
@@ -1889,15 +1894,42 @@ function moveTiles() {
 }
 // Самая вложенная фаза под курсором (не сама плитка и не её содержимое); 0 — верхний уровень.
 // Над заголовком фазы — это место рядом с фазой (в её родителе), а не внутри: так плитку можно поставить перед фазой.
-function frameUnder(x, y) {
+function frameUnder(x, y, withHead) {
   const hits = [];
   for (const [id, b] of S.boxes) {
     if (!b.frame || drag.group.has(id) || S.items.get(id)?.draft) continue;
     if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) hits.push([id, b]);
   }
   hits.sort((p, q) => p[1].w * p[1].h - q[1].w * q[1].h);
-  for (const [id, b] of hits) if (y >= b.oy) return id;
+  for (const [id, b] of hits) if (withHead || y >= b.oy) return id;
   return 0;
+}
+// Обычная задача, над серединой которой держат плитку: после паузы плитка станет её подзадачей (1.13.0).
+// Место берём из раскладки на момент захвата (drag.rest): сама плитка-цель могла уже отъехать от перетаскиваемой.
+const NEST_HOLD = 600;
+function nestUnder(x, y) {
+  for (const [id, b] of drag.rest) {
+    if (Math.abs(x - b.x - b.w / 2) > b.w * .35 || Math.abs(y - b.y - b.h / 2) > b.h * .3) continue;
+    if (parentKey(id) === drag.tgt) return id;
+    const n = S.boxes.get(id);   // в другом контейнере — только если плитка и сейчас стоит на том же месте
+    return n && Math.abs(n.x - b.x) < 2 && Math.abs(n.y - b.y) < 2 ? id : 0;
+  }
+  return 0;
+}
+function setNest(id, still) {   // still: вернуть соседей на места, даже если цели нет (Shift)
+  drag.nest = id;
+  document.querySelectorAll(".wp.nest-into").forEach(n => n.classList.remove("nest-into"));
+  $("#canvas").classList.toggle("nesting", !!id);
+  document.querySelectorAll(".frame.drop-into").forEach(n => n.classList.remove("drop-into"));
+  if (id) {
+    const el = document.querySelector(`#canvas [data-id="${id}"]`);
+    el?.classList.add(el.classList.contains("frame") ? "drop-into" : "nest-into");
+  }
+  if (!id && !still) return;
+  clearTimeout(drag.hold); clearTimeout(drag.nestT); clearTimeout(drag.raf);
+  drag.raf = 0; drag.cand = drag.nestCand = null;
+  S.preview = null;   // остальные плитки возвращаются на свои места
+  moveTiles();
 }
 function dragMove(e) {
   if (!drag.started) {
@@ -1917,13 +1949,33 @@ function dragMove(e) {
     freezePlaces(0, visKids(0));
     for (const [id, bx] of S.boxes) if (bx.frame && visKids(id).length) freezePlaces(id, visKids(id));
     drag.tgt = drag.pk;
+    drag.rest = new Map([...S.boxes].filter(([id, b]) => {
+      const it = S.items.get(id);
+      return !b.frame && !drag.group.has(id) && it && !it.draft && !it.milestone;
+    }));
     $("#canvas").classList.add("dragging");
     $("#edges").style.opacity = ".12";
   }
-  drag.lastEv = { clientX: e.clientX, clientY: e.clientY };
+  drag.lastEv = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey };
   const [x, y] = canvasPoint(e);
   const dx = x - drag.p0[0], dy = y - drag.p0[1];
   drag.els.forEach(el => { el.style.transform = `translate(${dx}px, ${dy}px)`; });
+  // С Shift соседи не разъезжаются: плитка вкладывается в ту задачу или фазу, над которой курсор, без паузы
+  if (e.shiftKey) {
+    if (S.preview) setNest(0, true);
+    const hit = [...drag.rest].find(([, b]) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+    const id = hit ? hit[0] : frameUnder(x, y, true), to = id === drag.pk ? 0 : id;
+    if (to !== (drag.nest || 0)) setNest(to, true);
+    return;
+  }
+  const nest = nestUnder(x, y);
+  if (drag.nest && nest === drag.nest) return;   // уже держим над задачей-целью
+  if (drag.nest) setNest(0);
+  if (nest !== drag.nestCand || (nest && Math.hypot(x - drag.nestAt[0], y - drag.nestAt[1]) > 10)) {
+    drag.nestCand = nest; drag.nestAt = [x, y];
+    clearTimeout(drag.nestT);
+    if (nest) drag.nestT = setTimeout(() => { if (drag && drag.nestCand === nest) setNest(nest); }, NEST_HOLD);
+  }
   // Фаза-цель меняется, только если курсор задержался над новой фазой: случайное касание ничего не трогает
   const raw = frameUnder(x, y);
   clearTimeout(drag.hold);
@@ -1950,6 +2002,10 @@ function dragMove(e) {
 }
 // Прокрутили колесом во время перетаскивания — мышь не двигалась, но под курсором уже другое место схемы
 $("#wrap").addEventListener("scroll", () => { if (drag && drag.started && drag.lastEv) dragMove(drag.lastEv); });
+// Нажали или отпустили Shift, не двигая мышь
+for (const type of ["keydown", "keyup"]) document.addEventListener(type, e => {
+  if (e.key === "Shift" && !e.repeat && drag && drag.started && drag.lastEv) dragMove({ ...drag.lastEv, shiftKey: type === "keydown" });
+});
 // Пунктирная рамка: куда встанет плитка, если отпустить
 function showDropBox() {
   let box = $("#dropbox");
@@ -1972,6 +2028,7 @@ function dragEnd() {
   if (!d.started) return;
   clearTimeout(d.raf);
   clearTimeout(d.hold);
+  clearTimeout(d.nestT);
   dragEndedAt = Date.now();
   const pv = S.preview;
   // Плитка остаётся там, куда её дотащили, и оттуда плавно едет на своё место
@@ -1982,10 +2039,15 @@ function dragEnd() {
     el.style.top = parseFloat(el.style.top) + d.dy + "px";
   });
   $("#dropbox")?.remove();
-  $("#canvas").classList.remove("dragging");
+  $("#canvas").classList.remove("dragging", "nesting");
   document.querySelectorAll(".frame.drop-into").forEach(n => n.classList.remove("drop-into"));
   $("#edges").style.opacity = "";
-  if (!pv) { S.preview = null; render(); return; }
+  if (d.nest) {
+    S.preview = null;
+    S.place = d.placesBefore;   // остальные плитки не двигали
+    return askMove(d.id, d.nest);
+  }
+  if (!pv) { S.preview = null; S.place = d.placesBefore; render(); return; }
   layoutAll();   // раскладка с плиткой на новом месте
   const it = S.items.get(d.id);
   if (pv.pk === d.pk) {
@@ -2573,6 +2635,7 @@ const HELP_HTML = `<table class="help-table"><tbody>
   <tr><th>Значок «↗ фаза» / «↙ фаза» на плитке</th><td>Связь с задачей из другой фазы. Щелчок — показать стрелку и окно связи (изменить, удалить), двойной щелчок — перейти к задаче. Длинные стрелки вместо значков — в ⚙.</td></tr>
   <tr><th>Щелчок по стрелке</th><td>Пояснение, «Изменить» и «Удалить связь». Кружки на концах тянутся по краю плитки, кружок в середине изгибает стрелку; двойной щелчок по кружку — как было.</td></tr>
   <tr><th>Перетаскивание плитки</th><td>Внутри фазы — куда угодно (фаза растянется, мешающие соседи уедут вниз); на другую фазу — перенос в неё, номер сохранится; за рамку фазы — на верхний уровень.</td></tr>
+  <tr><th>Задачу внутрь другой задачи</th><td>Потяните плитку и подержите над серединой другой задачи, пока не появится «вложить сюда». С зажатым Shift — сразу, и соседи не разъезжаются. Или правой кнопкой по задаче: «Создать подзадачу», «Вложить задачу…» (выбрать из списка, можно несколько), «Вложить вырезанное».</td></tr>
   <tr><th>Правая кнопка мыши</th><td>Меню: создать фазу, задачу, точку, мероприятие; копировать, вырезать, удалить.</td></tr>
   <tr><th>Delete</th><td>Удалить выделенную задачу (с подтверждением).</td></tr>
   <tr><th>Ctrl+X, затем Ctrl+V</th><td>Перенести выделенную задачу в выделенную фазу.</td></tr>
@@ -3150,17 +3213,85 @@ function askMove(id, toParent) {
     select(id);
     return;
   }
-  const where = p => p && S.items.has(p) ? "внутри «" + S.items.get(p).subject + "»" : "верхний уровень";
-  const now = toParent || null;
   dropGroupPend();
   S.multi.clear();
   S.sel = id;
   S.selRel = null;
-  putPart([id], { key: "parent", group: "parent", name: "Где находится", will: where(now), was: x => where(x.parent),
-    note: `Номер #${id} при переносе останется прежним.` + (descendants(id).size ? " Вложенные задачи переедут вместе с ней." : ""),
-    vals: x => (x.parent || null) === now ? null : { before: { parent: x.parent || null }, after: { parent: now } } }, true);
+  putPart([id], partParent([id], toParent), true);
   render();
   scrollToItem(id);
+}
+const whereIs = p => p && S.items.has(p) ? "внутри «" + S.items.get(p).subject + "»" : "верхний уровень";
+function partParent(ids, toParent) {
+  const now = toParent || null, one = ids.length === 1;
+  return { key: "parent", group: "parent", name: "Где находится", will: whereIs(now), was: x => whereIs(x.parent),
+    note: (one ? `Номер #${ids[0]} при переносе останется прежним.` : "Номера задач останутся прежними.") +
+      (ids.some(i => descendants(i).size) ? ` Вложенные задачи переедут вместе с ${one ? "ней" : "ними"}.` : ""),
+    vals: x => (x.parent || null) === now ? null : { before: { parent: x.parent || null }, after: { parent: now } } };
+}
+// «Вложить задачу…» из меню: выбрать существующие задачи и сделать их подзадачами target (1.13.0).
+// Несколько — как групповая правка: один список «Не сохранено», одна кнопка, одна запись истории.
+function askNest(ids, target) {
+  if (!ids.length) return;
+  if (ids.length === 1) return askMove(ids[0], target);
+  dropGroupPend();
+  S.moveSlot = null;
+  S.sel = null;
+  S.selRel = null;
+  S.multi = new Set(ids);
+  putPart(ids, partParent(ids, target), true);
+  render();
+  scrollToItem(target);
+}
+function nestPopover(anchor, target) {
+  document.querySelector(".pp")?.remove();
+  const it = S.items.get(target), up = new Set([target]);
+  for (let p = it.parent; p && !up.has(p); p = S.items.get(p)?.parent) up.add(p);   // в свою же подзадачу вложить нельзя
+  const list = [...S.items.values()].filter(x => !x.draft && !up.has(x.id) && x.parent !== target && !isPhaseType(x) && (S.showClosed || !x.status.closed))
+    .sort((a, b) => (b.parent === it.parent) - (a.parent === it.parent) || a.subject.localeCompare(b.subject));   // сначала соседи
+  const chosen = new Set(), box = document.createElement("div");
+  box.className = "pp";
+  box.innerHTML = `<div class="pp-title">Вложить в «${esc(it.subject)}»</div>` +
+    `<div class="explain">Отметьте задачи — они станут подзадачами. Номера не изменятся.</div>` +
+    `<input type="text" placeholder="Поиск: название или номер"><div class="pp-list"></div>` +
+    `<div class="pp-foot"><span class="cnt"></span><span><button data-x>Отмена</button> <button class="primary" data-ok>Вложить</button></span></div>`;
+  document.body.appendChild(box);
+  const search = box.querySelector("input"), ok = box.querySelector("[data-ok]");
+  const count = () => { box.querySelector(".cnt").textContent = `выбрано: ${chosen.size}`; ok.disabled = !chosen.size; };
+  const draw = () => {
+    const q = search.value.trim().toLowerCase().replace(/^#/, "");
+    const found = list.filter(x => x.subject.toLowerCase().includes(q) || String(x.id).includes(q));
+    const el = box.querySelector(".pp-list");
+    el.innerHTML = found.length ? "" : `<div class="explain">Подходящих задач нет.</div>`;
+    for (const x of found) {
+      const l = document.createElement("label");
+      l.className = chosen.has(x.id) ? "on" : "";
+      l.innerHTML = `<input type="checkbox" ${chosen.has(x.id) ? "checked" : ""}><span>${esc(x.subject)}<br><span class="muted">#${x.id} · ${esc(whereIs(x.parent))}</span></span>`;
+      l.querySelector("input").onchange = e => { e.target.checked ? chosen.add(x.id) : chosen.delete(x.id); l.className = e.target.checked ? "on" : ""; count(); };
+      el.appendChild(l);
+    }
+    count();
+  };
+  search.oninput = draw;
+  draw();
+  const r = anchor.getBoundingClientRect();
+  box.style.left = Math.max(8, Math.min(r.left, innerWidth - box.offsetWidth - 8)) + "px";
+  box.style.top = Math.max(8, Math.min(r.bottom + 4, innerHeight - box.offsetHeight - 8)) + "px";
+  search.focus();
+  const finish = yes => {
+    box.remove();
+    document.removeEventListener("mousedown", outside, true);
+    document.removeEventListener("keydown", key, true);
+    if (yes) askNest([...chosen], target);
+  };
+  const outside = e => { if (!box.contains(e.target)) finish(false); };
+  const key = e => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+    if (e.key === "Enter" && chosen.size && e.target.tagName !== "BUTTON") { e.preventDefault(); finish(true); }
+  };
+  setTimeout(() => { document.addEventListener("mousedown", outside, true); document.addEventListener("keydown", key, true); });
+  box.querySelector("[data-x]").onclick = () => finish(false);
+  ok.onclick = () => finish(true);
 }
 
 // ---------- копировать / вырезать / вставить ----------
@@ -3185,9 +3316,10 @@ function pasteTarget(srcId, at) {
   if (!t || t.draft) return src.parent || null;
   return isContainer(t) && t.id !== src.id ? t.id : (t.parent || null);
 }
-function pasteSel(at) {
+// into: вложить именно в задачу at, даже если у неё ещё нет подзадач
+function pasteSel(at, into) {
   if (!S.clip || !S.items.has(S.clip)) return toast("Буфер пуст: выделите задачу и нажмите Ctrl+C или Ctrl+X.", true);
-  const target = pasteTarget(S.clip, at);
+  const target = into ? at : pasteTarget(S.clip, at);
   if (S.clipMode === "cut") {
     const id = S.clip;
     if (target === id || descendants(id).has(target)) return toast("Нельзя перенести задачу внутрь самой себя.", true);
@@ -3283,6 +3415,8 @@ function createEntries(parent) {
 function itemEntries(id, x, y) {
   const it = S.items.get(id);
   const cont = isContainer(it);
+  // У контрольной точки подзадач не бывает; у фаз и задач с подзадачами свои пункты (создать внутри, вставить сюда)
+  const canNest = !cont && !it.milestone, subType = (S.meta.types || []).find(t => t.id === it.type.id);
   if (it.draft) return [{ label: "Удалить черновик", key: "Delete", danger: true, run: () => dropDraft(id) }];
   if (S.view) return [
     { head: "Режим просмотра" },
@@ -3300,12 +3434,14 @@ function itemEntries(id, x, y) {
     { label: "Копировать", key: "Ctrl+C", run: () => { S.sel = id; copySel("copy"); } },
     { label: "Вырезать (перенести)", key: "Ctrl+X", run: () => { S.sel = id; copySel("cut"); } },
     S.clip && { label: S.clipMode === "cut" ? "Вставить вырезанное сюда" : "Вставить копию сюда", key: "Ctrl+V", run: () => pasteSel(id) },
+    S.clip && S.clip !== id && canNest && { label: S.clipMode === "cut" ? "Вложить вырезанное в эту задачу" : "Вложить копию в эту задачу", run: () => pasteSel(id, true) },
     it.parent && { label: "Вынести на верхний уровень", run: () => askMove(id, null) },
     { label: `Скопировать номер #${id}`, run: () => navigator.clipboard?.writeText("#" + id).then(() => toast(`#${id} в буфере обмена`)) },
     { label: "Скопировать ссылку", run: () => navigator.clipboard?.writeText(it.url).then(() => toast("Ссылка в буфере обмена")) },
     "-",
-    ...(cont ? createEntries(id) : []),
-    cont && "-",
+    ...(cont ? createEntries(id) : canNest && subType ? [{ label: "Создать подзадачу", color: subType.color, run: () => newDraft(subType, id, null) }] : []),
+    !it.milestone && { label: "Вложить задачу…", run: () => nestPopover(pointAnchor(x, y), id) },
+    !it.milestone && "-",
     !it.status.closed && { label: "Отклонить (можно вернуть)", run: () => rejectItem(id) },
     { label: "Удалить навсегда…", key: "Delete", danger: true, run: () => deleteItem(id) },
   ];
@@ -3365,7 +3501,7 @@ const NEW_REL_TEXT = {
 
 function openCopy(src, targetParent) {
   const bg = $("#copyBg"), body = $("#copyBody");
-  const conts = [...S.items.values()].filter(isContainer).filter(c => c.id !== src.id && !descendants(src.id).has(c.id))
+  const conts = [...S.items.values()].filter(c => isContainer(c) || c.id === targetParent).filter(c => c.id !== src.id && !descendants(src.id).has(c.id))
     .sort((a, b) => a.subject.localeCompare(b.subject));
   const st = {
     parent: targetParent, start: src.start, due: src.due,

@@ -118,6 +118,26 @@
   @keyframes tr3-conf { 0%,60% { opacity: 0; transform: translateY(6px); } 65%,95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
   .s3 .tr-cur { animation-name: tr3-cur; } .s3 .mv { animation-name: tr3-tile; } .s3 .fr { animation-name: tr3-frame; } .s3 .conf { animation-name: tr3-conf; }
 
+  /* 3а — подзадачи: с Shift, потом через правую кнопку */
+  .tr-stage:has(.s9) { --D: 11s; }
+  @keyframes tr9-cur { 0% { transform: translate(150px,240px); } 7%,11% { transform: translate(90px,206px); } 26%,34% { transform: translate(110px,86px); }
+    46%,50% { transform: translate(400px,60px); } 60%,64% { transform: translate(440px,121px); } 74%,100% { transform: translate(450px,225px); } }
+  @keyframes tr9-tile { 0%,11% { transform: translate(24px,176px); } 26%,31% { transform: translate(44px,70px); box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+    35%,100% { transform: translate(38px,66px); } }
+  @keyframes tr9-key { 0%,5% { opacity: 0; } 8%,32% { opacity: 1; } 36%,100% { opacity: 0; } }
+  @keyframes tr9-hint { 0%,22% { opacity: 0; } 25%,31% { opacity: 1; } 34%,100% { opacity: 0; } }
+  @keyframes tr9-leaf { 0%,31% { opacity: 1; } 35%,100% { opacity: 0; } }
+  @keyframes tr9-frame { 0%,31% { opacity: 0; } 35%,100% { opacity: 1; } }
+  @keyframes tr9-k1 { 0%,47% { opacity: 0; transform: translate(402px,62px) scale(.4); } 49% { opacity: 1; } 55%,100% { opacity: 0; transform: translate(402px,62px) scale(1.4); } }
+  @keyframes tr9-k2 { 0%,61% { opacity: 0; transform: translate(442px,123px) scale(.4); } 63% { opacity: 1; } 69%,100% { opacity: 0; transform: translate(442px,123px) scale(1.4); } }
+  @keyframes tr9-menu { 0%,49% { opacity: 0; transform: scale(.9); } 52%,65% { opacity: 1; transform: none; } 68%,100% { opacity: 0; } }
+  @keyframes tr9-hl { 0%,58% { background: transparent; } 60%,100% { background: color-mix(in srgb, var(--accent) 25%, transparent); } }
+  @keyframes tr9-leaf2 { 0%,68% { opacity: 1; } 72%,100% { opacity: 0; } }
+  @keyframes tr9-frame2 { 0%,68% { opacity: 0; } 72%,100% { opacity: 1; } }
+  .s9 .tr-cur { animation-name: tr9-cur; } .s9 .mv { animation-name: tr9-tile; } .s9 .key { animation-name: tr9-key; } .s9 .hint { animation-name: tr9-hint; }
+  .s9 .leaf { animation-name: tr9-leaf; } .s9 .fr { animation-name: tr9-frame; } .s9 .c1 { animation-name: tr9-k1; } .s9 .c2 { animation-name: tr9-k2; }
+  .s9 .menu { animation-name: tr9-menu; } .s9 .hl { animation-name: tr9-hl; } .s9 .leaf2 { animation-name: tr9-leaf2; } .s9 .fr2 { animation-name: tr9-frame2; }
+
   /* 4 — сроки и люди */
   @keyframes tr4-cur { 0% { transform: translate(200px,220px); } 10%,14% { transform: translate(420px,56px); }
     24%,27% { transform: translate(408px,128px); } 34%,37% { transform: translate(330px,164px); }
@@ -248,6 +268,26 @@
       </div>`,
       text: `<p>Перетащите плитку на фазу — фаза подсветится. После подтверждения задача окажется внутри, <b>номер сохранится</b>. Вынести задачу на верхний уровень — перетащить её за рамку фазы.</p>
         <p>Клавишами: <kbd>Ctrl</kbd>+<kbd>X</kbd> на задаче, выделить фазу, <kbd>Ctrl</kbd>+<kbd>V</kbd>. <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> — копия задачи (с новым номером, без связей).</p>`,
+    },
+    {
+      title: "Подзадачи: задача внутри задачи",
+      stage: `<div class="s9">
+        <div class="tr-frame tr-anim fr" style="left:24px;top:30px;width:200px;height:108px;border-color:var(--brt-blue-mid)"><div class="tr-ft">Стенд<small>ЗАДАЧА</small></div></div>
+        ${tile(40, 40, "Стенд", "10.01 – 31.01", "tr-anim leaf")}
+        <div class="tr-a tr-anim hint" style="left:36px;top:36px;width:136px;height:66px;border:3px solid var(--brt-orange);border-radius:10px">
+          <span class="tr-a" style="left:0;bottom:calc(100% + 5px);background:var(--brt-orange);color:#2b1a00;font-size:10.5px;font-weight:700;border-radius:7px;padding:1px 7px;white-space:nowrap">вложить сюда</span></div>
+        <div class="tr-tile tr-anim mv" style="left:0;top:0;z-index:5"><b>Разводка</b><i>16.01 – 24.01</i></div>
+        <div class="tr-key tr-anim key" style="left:176px;top:196px">Shift + перетащить</div>
+        <div class="tr-frame tr-anim fr2" style="left:330px;top:30px;width:200px;height:108px;border-color:var(--brt-blue-mid)"><div class="tr-ft">Прошивка<small>ЗАДАЧА</small></div>
+          ${tile(14, 36, "Новая задача", "черновик", "", "border-style:dashed")}</div>
+        ${tile(340, 40, "Прошивка", "12.01 – 28.01", "tr-anim leaf2")}
+        <div class="tr-menu tr-anim menu" style="left:402px;top:62px;width:184px;z-index:6">
+          <div>Вложить вырезанное</div><div class="sep"></div><div class="tr-anim hl">Создать подзадачу</div><div>Вложить задачу…</div></div>
+        <div class="tr-click c1"></div><div class="tr-click c2"></div>${CUR}
+        <div class="tr-cap" style="left:340px">или правой кнопкой по задаче</div>
+      </div>`,
+      text: `<p>Зажмите <kbd>Shift</kbd> и перетащите плитку на другую задачу — она станет подзадачей. Без <kbd>Shift</kbd> подержите её над серединой задачи, пока не появится «вложить сюда».</p>
+        <p>То же <b>правой кнопкой</b>: «Вырезать» на одной задаче и «Вложить вырезанное в эту задачу» на другой; «Вложить задачу…» — выбрать готовые из списка, можно сразу несколько; «Создать подзадачу» — новая внутри этой.</p>`,
     },
     {
       title: "Сроки и ответственные",
