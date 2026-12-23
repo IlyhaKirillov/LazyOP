@@ -416,7 +416,7 @@
       stage: `<div class="s8">
         <div class="tr-a" style="left:0;top:0;right:0;height:44px;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:11px">
           <span class="tr-box">Обновить</span><span class="tr-box">Сбросить расположение</span><span style="flex:1"></span>
-          <span>☐ режим просмотра</span><span class="tr-box" style="font-size:13px;padding:1px 7px;border-color:var(--brt-orange)">⚙</span></div>
+          <span>✎ / просмотр</span><span class="tr-box" style="font-size:13px;padding:1px 7px;border-color:var(--brt-orange)">⚙</span></div>
         <div class="tr-menu tr-anim win" style="left:230px;top:56px;width:340px;padding:10px;font-size:11.5px">
           <b style="font-size:12.5px">Настройки LazyOP</b>
           <div class="tr-anim row r1" style="margin-top:6px">Версия, «Что нового», «Проверить обновления»</div>
@@ -426,8 +426,8 @@
           <div class="tr-anim row r5" style="color:var(--brt-orange);font-weight:700">Показать приветствие ещё раз</div></div>
         <div class="tr-click"></div>${CUR}
       </div>`,
-      text: `<p>Шестерёнка <b>⚙</b> справа от «режима просмотра» открывает настройки: версия, «Что нового» и «Проверить обновления», показ % завершения и шаг колеса, направление автоматической раскладки, инструкция со всеми клавишами — и кнопка <b>«Показать приветствие»</b>, чтобы вернуться к этому гайду.</p>
-        <p><b>Режим просмотра</b> — когда нужно только посмотреть: ничего не двигается и ничего не меняется в OpenProject.</p>`,
+      text: `<p>Шестерёнка <b>⚙</b> справа от переключателя с карандашом открывает настройки: версия, «Что нового» и «Проверить обновления», показ % завершения и шаг колеса, направление автоматической раскладки, инструкция со всеми клавишами — и кнопка <b>«Показать приветствие»</b>, чтобы вернуться к этому гайду.</p>
+        <p><b>Режим просмотра</b> (переключатель «карандаш — глазик») — когда нужно только посмотреть: ничего не двигается и ничего не меняется в OpenProject.</p>`,
     },
   ];
 

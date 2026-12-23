@@ -20,7 +20,6 @@
   #overdueBtn[hidden] { display: none; }
   .zoom { display: flex; align-items: center; gap: 4px; }
   .zoom button { padding: 2px 9px; }
-  .zoom span { min-width: 42px; text-align: center; font-size: 12px; }
 
   .work { flex: 1; min-height: 0; display: grid;
           grid-template-columns: var(--lw, 260px) 5px minmax(0, 1fr) 5px var(--rw, 360px); }
@@ -84,6 +83,8 @@
   .relchips .mchip i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
   #edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 2; }
   #edges path { fill: none; pointer-events: stroke; }
+  .reltip { position: fixed; z-index: 60; pointer-events: none; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap;
+            background: var(--card); border: 1px solid var(--rc, var(--line)); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
   #edges path.hit { stroke: transparent; stroke-width: 12; cursor: help; }
   #edges .order { stroke: var(--brt-blue-light); stroke-width: 2; }
   #edges .block { stroke: #a374db; stroke-width: 2; stroke-dasharray: 7 5; }
@@ -100,6 +101,7 @@
   #edges .other.t-requires { stroke: #d9b23a; }
   #edges .lbl-other.t-duplicates { fill: #2bb5a8; }
   #edges .lbl-other.t-includes { fill: #e58fc0; }
+  #edges .lbl-other.t-block { fill: #a374db; }
   #edges .lbl-other.t-requires { fill: #d9b23a; }
   #edges .badge { pointer-events: none; }
   #edges circle.eh { pointer-events: all; fill: var(--card); stroke: var(--accent); stroke-width: 2; cursor: grab; }
@@ -132,8 +134,28 @@
   body.viewmode #panel .arr, body.viewmode #panel .pick .caret { display: none; }
   body.viewmode .wp.sel .wp-dates { cursor: inherit; text-decoration: none; }
   body.viewmode .wp, body.viewmode .frame-head { cursor: default; }
-  .viewlbl { white-space: nowrap; }
-  body.viewmode .viewlbl { color: #f5a836; font-weight: 600; }
+  .hist { font-size: 17px; line-height: 1; padding: 5px 11px; }
+  .gsearch input::placeholder { color: #8a97a8; opacity: 1; }
+  /* Переключатели со значками — как у темы (.theme-toggle в brt.css): галочка спрятана, «барабан» поворачивается */
+  .toolbar .tgl-l { position: relative; white-space: nowrap; user-select: none; }
+  .tgl-l input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+  .tgl { position: relative; flex: none; width: 58px; height: 28px; box-sizing: border-box; border-radius: 14px; border: 1px solid var(--line);
+         background: var(--chip); overflow: hidden; transition: background .35s, border-color .35s; }
+  .tgl-l:hover .tgl { border-color: var(--accent); }
+  .tgl .knob { position: absolute; top: 1px; left: 1px; width: 24px; height: 24px; border-radius: 50%; overflow: hidden; background: #fff;
+               box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: left .45s cubic-bezier(.6, -0.2, .3, 1.3); }
+  .tgl .wheel { position: absolute; left: 0; top: 0; width: 24px; height: 48px; transform-origin: 12px 24px; transition: transform .45s ease; }
+  .tgl svg { position: absolute; left: 4px; width: 16px; height: 16px; }
+  .tgl .a { top: 4px; color: #5b6b80; }
+  .tgl .b { top: 28px; transform: rotate(180deg); }
+  .view-l .a { color: #18639f; }
+  .view-l .b { color: #b06a00; }
+  .closed-l .b { color: #2e8b3d; }
+  .tgl-l input:checked + .tgl .knob { left: 31px; }
+  .tgl-l input:checked + .tgl .wheel { transform: rotate(180deg); }
+  .view-l input:checked + .tgl { background: linear-gradient(90deg, #d98a16, #f5a836); border-color: #f5a836; }
+  .closed-l input:checked + .tgl { background: linear-gradient(90deg, #2e8b3d, #4fb560); border-color: #4fb560; }
+  .tgl-l input:focus-visible + .tgl { outline: 2px solid var(--brt-orange); outline-offset: 1px; }
   .relgroup { margin: 14px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
   /* Края фазы, за которые её растягивают */
   .frame .rsz { position: absolute; z-index: 2; }
@@ -299,7 +321,12 @@
   .pw-body summary { cursor: pointer; color: var(--muted); font-size: 12px; }
   .pw-new { width: 100%; margin-top: 10px; padding: 8px; border: 1px dashed var(--muted); background: transparent; }
   .pw-new:hover { border-color: var(--brt-orange); }
-  .gear { font-size: 16px; padding: 2px 8px; line-height: 1; }
+  .gear { font-size: 20px; padding: 2px 8px; line-height: 1; color: var(--brt-orange); }
+  /* Настройки: шапка с крестиком на месте, прокручивается только содержимое */
+  #setBg { overflow: hidden; }
+  #setBg .modal { display: flex; flex-direction: column; max-height: 100%; }
+  #setBg .modal-head { flex: none; }
+  #setBody { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
   .set-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
   #setUpdSt[hidden] { display: none; }
   #setBody div.set-row { flex-wrap: wrap; }
@@ -311,6 +338,8 @@
   .help-table th, .help-table td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
   .help-table th { width: 38%; font-weight: 700; color: var(--text); }
   .help-table td { color: var(--muted); }
+  .help-table td.hq { width: 34px; text-align: center; vertical-align: middle; padding: 6px 4px; }
+  .hq .sh-q { margin: 0; }
   .help-table tr:nth-child(odd) { background: color-mix(in srgb, var(--chip) 55%, transparent); }
 
   /* во время перетаскивания плитки плавно разъезжаются; место захваченной — оранжевый пунктир */
@@ -333,7 +362,7 @@
   .wp.link-target, .frame.link-target { outline: 3px solid #4291d0; outline-offset: 2px; }
   #edges path.tmp { fill: none; stroke: #4291d0; stroke-width: 2.5; stroke-dasharray: 6 4; }
   /* Куда встанет плитка, если отпустить на пустом месте */
-  #dropbox { position: absolute; border: 2px dashed var(--brt-orange); border-radius: 9px; pointer-events: none;
+  .dropbox { position: absolute; border: 2px dashed var(--brt-orange); border-radius: 9px; pointer-events: none;
              background: color-mix(in srgb, var(--brt-orange) 10%, transparent); z-index: 0;
              transition: left .22s cubic-bezier(.2,.8,.2,1), top .22s cubic-bezier(.2,.8,.2,1), width .22s, height .22s; }
   /* Задача ещё не началась (дата начала впереди) — приглушена */
@@ -374,6 +403,8 @@
   #panel h4 { margin: 14px 0 5px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
   #panel .line { margin: 3px 0; }
   #panel .lnk { color: var(--link); cursor: pointer; text-decoration: underline dotted; }
+  /* в окне программы pywebview запрещает выделять текст на всей странице — описания разрешаем явно */
+  #panel .desc, #panel .ov-md { user-select: text; -webkit-user-select: text; cursor: text; }
   #panel .desc { white-space: pre-wrap; font-size: 13px; background: var(--chip); border-radius: 8px; padding: 8px 10px; max-height: 260px; overflow: auto; }
   #panel .desc-ed { width: 100%; box-sizing: border-box; font: 13px/1.45 inherit; font-family: inherit; resize: vertical; min-height: 120px;
     background: var(--chip); color: var(--text); border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; }
@@ -472,7 +503,7 @@
     <option value="" disabled selected>Выберите проект</option>
   </select>
   <span class="gsearch">
-    <input id="gq" type="search" placeholder="Поиск задачи или фазы по всему OpenProject (Ctrl+F)" autocomplete="off">
+    <input id="gq" type="search" placeholder="Поиск по всему OpenProject (Ctrl+F)" autocomplete="off">
     <div id="gres" hidden></div>
   </span>
   <span class="grow"></span>
@@ -483,14 +514,13 @@
 
 <div class="toolbar">
   <button id="reload" title="Перечитать задачи с сервера">Обновить</button>
-  <span class="zoom"><button id="undoBtn" disabled>↶ Отменить</button><button id="redoBtn" disabled>↷</button></span>
-  <label><input type="checkbox" id="showClosed"> показать закрытые</label>
+  <span class="zoom"><button id="undoBtn" class="hist" aria-label="Отменить" disabled>↶</button><button id="redoBtn" class="hist" aria-label="Повторить" disabled>↷</button></span>
+  <label class="tgl-l closed-l" title="Показывать закрытые задачи: выполненные и отклонённые"><input type="checkbox" id="showClosed" aria-label="Показать закрытые"><span class="tgl"><span class="knob"><span class="wheel"><svg class="a" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.6"/><path d="M5.6 8.2l1.7 1.7 3.1-3.6"/><path d="M2.2 13.8L13.8 2.2"/></svg><svg class="b" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.6"/><path d="M5.6 8.2l1.7 1.7 3.1-3.6"/></svg></span></span></span> закрытые</label>
   <button id="overdueBtn" hidden title="Показать следующую просроченную задачу"></button>
   <button id="resetOrder" title="Вернуть автоматическую раскладку: цепочки по связям, порядок по датам (направление — в ⚙)">Сбросить расположение</button>
   <span class="grow"></span>
-  <label class="viewlbl" title="Только чтение: ничего не двигается и не меняется в OpenProject. Выбор запоминается."><input type="checkbox" id="viewMode"> режим просмотра</label>
+  <label class="tgl-l view-l"><input type="checkbox" id="viewMode" aria-label="Режим просмотра"><span class="tgl"><span class="knob"><span class="wheel"><svg class="a" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l.8-3.2 7-7a1.5 1.5 0 0 1 2.4 2.4l-7 7z"/><path d="M9.6 4l2.4 2.4"/></svg><svg class="b" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8S4 3.7 8 3.7 14.5 8 14.5 8 12 12.3 8 12.3 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg></span></span></span></label>
   <button id="gear" class="gear" title="Настройки, версия, инструкция">⚙</button>
-  <span class="zoom"><button id="zoomOut" title="Отдалить (Ctrl+колесо или зажатое колесо и мышь назад)">−</button><span id="zoomVal">100%</span><button id="zoomIn" title="Приблизить (Ctrl+колесо или зажатое колесо и мышь вперёд)">+</button><button id="zoomFit" title="Вместить всё">⤢</button></span>
 </div>
 
 <div id="rollBar" role="status" hidden></div>
@@ -500,8 +530,8 @@
   <div id="graphBox">
     <div id="wrap"><div id="sizer"><div id="canvas"><svg id="edges"></svg><div id="measure"></div></div></div></div>
     <div class="zoomfloat">
-      <button id="zIn2" title="Приблизить (Ctrl+колесо вверх)">+</button>
-      <button id="zOut2" title="Отдалить (Ctrl+колесо вниз)">−</button>
+      <button id="zIn2" title="Приблизить (Ctrl+колесо или зажатое колесо и мышь вперёд)">+</button>
+      <button id="zOut2" title="Отдалить (Ctrl+колесо или зажатое колесо и мышь назад)">−</button>
       <button id="zFit2" title="Вместить всё">⤢</button>
     </div>
   </div>
@@ -532,6 +562,8 @@
 <script src="/static/datepicker.js"></script>
 <script src="/static/tour.js"></script>
 <script src="/static/rollup.js"></script>
+<script src="/static/howto.js"></script>
+<script src="/static/sethelp.js"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
@@ -554,6 +586,7 @@ const S = {
     headPctTask: localStorage.getItem("lazyop.headPctTask") !== "0",
     headPplPhase: localStorage.getItem("lazyop.headPplPhase") === "1",
     headPctPhase: localStorage.getItem("lazyop.headPctPhase") === "1",
+    relLbl: localStorage.getItem("lazyop.relLabels") === "1",   // названия связей у стрелок со значком
     ports: localStorage.getItem("lazyop.ports") !== "0",   // связи между фазами — значками на плитках
   },
 };
@@ -955,6 +988,64 @@ function measureHeights() {
 
 // Колонки нужны только автоматической раскладке. Ручное место — свободное, с шагом GRID.
 const COL = CW + GAPX, VGAP = 40, GRID = 12;
+// Соседи, между которыми стрелка со значком (замок, «включает»…): зазор такой, чтобы значок и подпись поместились (1.16.1)
+const BADGE_GAPY = 58;
+let BADGED = new Map();   // «меньший-больший номер» → нужный зазор по горизонтали
+const pairKey = (a, b) => a < b ? a + "-" + b : b + "-" + a;
+const relIcon = r => REL_ICON[relKindOf(r) || r.kind];
+// Название связи: у стрелок со значком — подпись (⚙ «Подписи связей»), у остальных и при снятой галочке — у курсора
+const REL_NAME = { order: "предшествует", block: "блокирует", relates: "связано с" };
+const relName = r => REL_NAME[r.kind] || r.label || "";
+const relCaption = r => S.cfg.relLbl && relIcon(r) ? relName(r) : "";
+function relTip(r, e) {
+  let el = $("#relTip");
+  if (!r || e.buttons || relCaption(r) || !relName(r)) { el?.remove(); return; }
+  if (!el) { el = document.createElement("div"); el.id = "relTip"; el.className = "reltip"; document.body.appendChild(el); }
+  el.textContent = relName(r);
+  el.style.setProperty("--rc", REL_COLOR[relKindOf(r) || r.kind] || REL_COLOR.other);
+  el.style.left = Math.min(e.clientX + 14, innerWidth - el.offsetWidth - 6) + "px";
+  el.style.top = Math.max(6, e.clientY - el.offsetHeight - 8) + "px";
+}
+const LBLW = new Map();
+function captionW(text) {
+  if (!LBLW.has(text)) {
+    const c = captionW.ctx ||= document.createElement("canvas").getContext("2d");
+    c.font = "600 11px " + getComputedStyle(document.body).fontFamily;
+    LBLW.set(text, Math.ceil(c.measureText(text).width));
+  }
+  return LBLW.get(text);
+}
+function badgedPairs() {
+  BADGED = new Map();
+  for (const r of S.rels) {
+    if (!relIcon(r) || S.relView[relViewKey(r)] === "port") continue;
+    BADGED.set(pairKey(r.src, r.dst), Math.ceil(Math.max(52, captionW(relCaption(r)) + 18) / GRID) * GRID);
+  }
+}
+const gapX = (a, b) => BADGED.get(pairKey(a, b)) || GAPX;
+const gapY = (a, b) => BADGED.has(pairKey(a, b)) ? BADGE_GAPY : VGAP;
+// Раздвинуть вбок соседей по ряду, между которыми не помещается значок стрелки: правый уезжает вправо, за ним — те, кому он мешает.
+// group — плитки, которые тащат вместе: они сдвигаются все сразу
+function spreadBadged(items, group) {
+  if (!items.some(p => items.some(q => p !== q && BADGED.has(pairKey(p.id, q.id))))) return;
+  const x0 = new Map(items.map(t => [t.id, t.x])), row = [...items].sort((a, b) => a.x - b.x || a.y - b.y);
+  for (let n = 0, ch = true; ch && n < 20; n++) {
+    ch = false;
+    for (const q of row) for (const p of row) {
+      if (p === q || x0.get(p.id) + p.sz.w > x0.get(q.id)) continue;   // p левее q
+      const linked = BADGED.has(pairKey(p.id, q.id));
+      if (!linked && (p.x === x0.get(p.id) || x0.get(q.id) - x0.get(p.id) - p.sz.w < GAPX)) continue;
+      const gy = gapY(p.id, q.id);
+      if (p.y >= q.y + q.sz.h + gy || q.y >= p.y + p.sz.h + gy) continue;
+      const d = p.x + p.sz.w + gapX(p.id, q.id) - q.x;
+      if (d <= 0) continue;
+      const step = Math.ceil(d / GRID) * GRID;
+      if (group.has(q.id) && group.has(p.id)) continue;
+      for (const m of group.has(q.id) ? row.filter(i => group.has(i.id)) : [q]) m.x += step;
+      ch = true;
+    }
+  }
+}
 const snap = v => Math.max(0, Math.round(v / GRID) * GRID);
 const spanOf = w => Math.max(1, Math.ceil((w + GAPX) / COL));
 // Ручное место плитки в этом контейнере (фаза или верхний уровень = 0), только в LazyOP на этом компьютере
@@ -1103,15 +1194,20 @@ function autoArrange(ids, limit, sizes, pk) {
 // Раскладка содержимого контейнера pk. Пока ничего не двигали — автоматическая. Как только двинули —
 // у каждой плитки своё свободное место (x, y). Плитки стоят где поставили; если одна наезжает на другую,
 // нижняя плавно уезжает вниз (расталкивание). Вверх ничего не притягивается: пустое место остаётся.
-// S.preview — плитка, которую сейчас тащат: где она окажется, если отпустить.
+// S.preview — плитка, которую сейчас тащат: где она окажется, если отпустить; all — все, если тащат несколько выбранных.
+const previews = () => S.preview ? S.preview.all : [];
 function arrange(allIds, maxW, pk) {
-  const pv = S.preview;
-  const mine = pv && pv.pk === pk;
+  const pvs = previews(), moved = new Set(pvs.map(p => p.id));
+  const here = pvs.filter(p => p.pk === pk).sort((a, b) => a.y - b.y || a.x - b.x), mine = here.length > 0;
   let ids = allIds;
-  if (pv) ids = mine ? (ids.includes(pv.id) ? ids : [...ids, pv.id]) : ids.filter(i => i !== pv.id);
+  if (pvs.length) {
+    const own = new Set(here.map(p => p.id));
+    ids = ids.filter(i => !moved.has(i) || own.has(i));
+    for (const i of own) if (!ids.includes(i)) ids = [...ids, i];
+  }
   const sizes = new Map(ids.map(i => [i, sizeOf(i)]));
   const limit = Math.max(1, Math.floor((maxW + GAPX) / COL));
-  const others = ids.filter(i => !(mine && i === pv.id));
+  const others = ids.filter(i => !moved.has(i));
   const anyPlaced = others.some(i => placeOf(i, pk));
   let items;
   if (!anyPlaced && !mine) {
@@ -1131,7 +1227,21 @@ function arrange(allIds, maxW, pk) {
       return t;
     });
     items.sort((a, b) => a.y - b.y || a.x - b.x);
-    if (mine) {
+    if (here.length > 1) {
+      // Тащат несколько: это один блок, взаимное расположение не меняется. Соседи уступают блоку; если же какая-то из
+      // плиток легла на нижнюю половину соседа — вниз уезжает весь блок
+      const block = here.map(p => ({ id: p.id, x: p.x, y: p.y, sz: sizes.get(p.id) }));
+      for (let n = 0; n < 50; n++) {
+        let down = 0;
+        for (const m of block) for (const t of items)
+          if (t.x < m.x + m.sz.w + GAPX && m.x < t.x + t.sz.w + GAPX && m.y >= t.y + t.sz.h / 2 && m.y < t.y + t.sz.h + VGAP)
+            down = Math.max(down, t.y + t.sz.h + VGAP - m.y);
+        if (!down) break;
+        for (const m of block) m.y += down;
+      }
+      items.unshift(...block);
+    } else if (mine) {
+      const pv = here[0];
       // Тащим: стоит ровно там, где курсор. Если наехала на соседа — сосед уступает и уезжает вниз,
       // а если курсор ниже середины соседа — вниз уезжает сама плитка
       const sz = sizes.get(pv.id);
@@ -1143,20 +1253,26 @@ function arrange(allIds, maxW, pk) {
       items.splice(k, 0, me);
     }
   }
-  // Расталкивание: по очереди сверху вниз; кто наезжает на уже поставленных — сдвигается ниже них
-  const placed = [];
-  for (const t of items) {
-    let y = t.y, moved = true;
-    while (moved) {
-      moved = false;
-      for (const p of placed) {
-        if (p.x < t.x + t.sz.w + GAPX && t.x < p.x + p.sz.w + GAPX && p.y < y + t.sz.h + VGAP && y < p.y + p.sz.h + VGAP) {
-          y = p.y + p.sz.h + VGAP; moved = true;
+  // Расталкивание: по очереди сверху вниз; кто наезжает на уже поставленных — сдвигается ниже них.
+  // Перед ним — раздвинуть вбок соседей со значком на стрелке; второй круг — если после сдвига вниз соседи сменились
+  const group = new Set(here.map(p => p.id));
+  for (let n = 0; n < 2; n++) {
+    spreadBadged(items, group);
+    const placed = [];
+    for (const t of items) {
+      let y = t.y, moved = true;
+      while (moved) {
+        moved = false;
+        for (const p of placed) {
+          const gx = gapX(p.id, t.id), gy = gapY(p.id, t.id);
+          if (p.x < t.x + t.sz.w + gx && t.x < p.x + p.sz.w + gx && p.y < y + t.sz.h + gy && y < p.y + p.sz.h + gy) {
+            y = p.y + p.sz.h + gy; moved = true;
+          }
         }
       }
+      t.y = y;
+      placed.push(t);
     }
-    t.y = y;
-    placed.push(t);
   }
   const pos = [];
   let W = 0, H = 0;
@@ -1178,7 +1294,7 @@ function sizeAuto(id) {
   const kids = visKids(id);
   const it = S.items.get(id);
   if (!kids.length && !isPhaseType(it)) return { w: (S.widths && S.widths.get(id)) || CW, h: S.heights.get(id) || 100 };
-  const pvHere = S.preview && S.preview.pk === id;   // сюда сейчас тащат плитку — фаза раздвигается
+  const pvHere = previews().some(p => p.pk === id);   // сюда сейчас тащат плитку — фаза раздвигается
   if (!kids.length && !pvHere) { const pt = headHeight(it, MINFRAME); return { w: MINFRAME, h: pt + 40, sub: null, pt }; }
   // Внутри фазы — до трёх колонок, больше — если вы сами поставили плитку правее
   const sub = arrange(kids, 3 * CW + 2 * GAPX, id);
@@ -1240,6 +1356,7 @@ function renderTree() {
 
 // Посчитать положение всех плиток и рамок (S.boxes) и размер холста
 function layoutAll() {
+  badgedPairs();
   const canvas = $("#canvas"), svg = $("#edges");
   S.boxes = new Map();
   const rootW = Math.max(900, $("#wrap").clientWidth - 60);
@@ -1917,7 +2034,7 @@ let ROUTES = null;
 function edgeRoutes(rels) {
   let sig = "";
   for (const [id, b] of S.boxes) sig += `${id}:${b.x},${b.y},${b.w},${b.h}${b.frame ? "," + b.head : ""};`;
-  sig += rels.map(r => `${r.id},${r.src},${r.dst},${crossPhase(r) ? 1 : 0}`).join(";") + JSON.stringify(S.edges || {});
+  sig += rels.map(r => `${r.id},${r.src},${r.dst},${crossPhase(r) ? 1 : 0}`).join(";") + JSON.stringify(S.edges || {}) + S.cfg.relLbl;
   if (ROUTES?.sig === sig) return ROUTES;
   const ends = computePorts(rels);
   // Проход 1: пути. Стрелка, которую не правили вручную, обходит чужие плитки и заголовки фаз;
@@ -1941,8 +2058,59 @@ function edgeRoutes(rels) {
   routes.forEach((x, i) => { if (x) x.dd = x.pts ? polyD(x.pts, true, i).d : x.d; });
   return ROUTES = { sig, ends, routes };
 }
+// Подпись стрелки (1.16.1, просьба пользователя): рядом со значком, но не на стрелке, не на значке и не на плитке.
+// Перебираем места вокруг значка и берём самое свободное; порядок списка — что красивее при прочих равных.
+const LABSPOT = new Map();   // пока плитки едут, подпись держится прежней стороны, а не прыгает
+function linePts(x) {
+  if (x.smp) return x.smp;
+  const out = [];
+  if (x.pts) {
+    for (let k = 1; k < x.pts.length; k++) {
+      const [p, q] = [x.pts[k - 1], x.pts[k]], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 5));
+      for (let i = 0; i <= n; i++) out.push([p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n]);
+    }
+  } else {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    el.setAttribute("d", x.d);
+    const L = el.getTotalLength(), n = Math.max(1, Math.ceil(L / 5));
+    for (let i = 0; i <= n; i++) { const p = el.getPointAtLength(L * i / n); out.push([p.x, p.y]); }
+  }
+  return x.smp = out;
+}
+function placeCaption(key, text, mid, ico, routes, badges, done) {
+  const w = captionW(text), h = 13, r = ico ? 11 : 0, g = ico ? 4 : 6, cands = [];
+  const add = (cx, cy) => cands.push({ x: mid.x + cx - w / 2, y: mid.y + cy - h / 2, w, h });
+  const up = r + g + h / 2, side = r + g + w / 2;
+  add(0, -up); add(0, up); add(side, 0); add(-side, 0);
+  for (const k of [1, 1.7]) for (const sx of [1, -1]) for (const sy of [-1, 1]) add(sx * (w / 2 + 8 * k), sy * up * k);
+  add(0, -up - 12); add(0, up + 12); add(side + 14, 0); add(-side - 14, 0);
+  // запасные места, если рядом тесно: чуть дальше и со сдвигом вдоль
+  for (const dy of [up, up + 14]) for (const k of [0.25, 0.5, 0.75, 1, 1.3]) for (const sx of [1, -1]) for (const sy of [-1, 1]) add(sx * k * (w / 2 + 14), sy * dy);
+  const spot = S.finalBoxes ? LABSPOT.get(key) : undefined;
+  if (spot !== undefined) return { ...cands[spot], cost: 0 };
+  const near = R => R.x < mid.x + 2 * w + 60 && R.x + R.w > mid.x - 2 * w - 60 && R.y < mid.y + 90 && R.y + R.h > mid.y - 90;
+  const over = (A, B, pad) => Math.max(0, Math.min(A.x + A.w, B.x + B.w + pad) - Math.max(A.x, B.x - pad)) * Math.max(0, Math.min(A.y + A.h, B.y + B.h + pad) - Math.max(A.y, B.y - pad));
+  const obs = edgeObstacles(null, null).filter(near);
+  // Края рамок: подпись поперёк пунктира читается хуже, но это не беда — штраф небольшой
+  const rims = [...S.boxes.values()].filter(b => b.frame && near(b)).flatMap(b => [{ x: b.x, y: b.y, w: 1, h: b.h }, { x: b.x + b.w, y: b.y, w: 1, h: b.h }, { x: b.x, y: b.y, w: b.w, h: 1 }, { x: b.x, y: b.y + b.h, w: b.w, h: 1 }]);
+  const pts = routes.flatMap(x => x ? linePts(x).filter(([px, py]) => Math.abs(px - mid.x) < 2 * w + 60 && Math.abs(py - mid.y) < 90) : []);
+  let best = 0, bc = Infinity;
+  cands.forEach((c, i) => {
+    let cost = i;
+    for (const o of obs) cost += over(c, o, 3) * 12;
+    for (const o of rims) cost += over(c, o, 1);
+    for (const o of done) cost += over(c, o, 2) * 6;
+    for (const o of badges) cost += over(c, o, 1) * 6;
+    for (const [px, py] of pts) if (px > c.x - 3 && px < c.x + c.w + 3 && py > c.y - 2 && py < c.y + c.h + 2) cost += 60;
+    if (c.x < 4 || c.y < 4) cost += 5000;
+    if (cost < bc) { bc = cost; best = i; }
+  });
+  LABSPOT.set(key, best);
+  return { ...cands[best], cost: bc - best };
+}
 function renderEdges() {
   const svg = $("#edges");
+  relTip(null);   // стрелки рисуются заново — подсказка под курсором появится от следующего движения
   const NS = "http://www.w3.org/2000/svg";
   svg.innerHTML = `<defs>
     <marker id="m-order" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10z" style="fill:#4291d0;stroke:none"/></marker>
@@ -1954,6 +2122,7 @@ function renderEdges() {
   const rels = S.rels.filter(r => !usePort(r) || relSel(r.id));
   renderXPorts();
   const { ends, routes } = edgeRoutes(rels);
+  const caps = [];
   // Проход 2: рисование; на пересечениях ломаных — мостики (видно, что линии не соединяются)
   rels.forEach((r, i) => {
     if (!routes[i]) return;
@@ -1974,24 +2143,22 @@ function renderEdges() {
     // Значок посередине линии: замок у «закрыть первой», свои значки у редких связей.
     // У редких рядом подпись типа (их мало, схему это не загромождает).
     const ico = REL_ICON[tk || r.kind];
-    if (ico || r.kind === "other") {
+    if (ico) {
       const mid = routes[i].mid ||= p.getPointAtLength(p.getTotalLength() / 2);
       const g = document.createElementNS(NS, "g");
       g.setAttribute("class", "badge" + state);
       const c = REL_COLOR[tk] || (r.kind === "block" ? REL_COLOR.block : REL_COLOR.other);
-      g.innerHTML = ico ? `<circle cx="${mid.x}" cy="${mid.y}" r="9" style="fill:var(--card);stroke:${c};stroke-width:1.5"/>` +
-        `<g transform="translate(${mid.x - 5},${mid.y - 5})" style="fill:none;stroke:${c};stroke-width:1.4;color:${c}">${ico}</g>` : "";
-      if (r.kind === "other" && r.label) {
-        g.innerHTML += `<text x="${mid.x + (ico ? 13 : 4)}" y="${mid.y + 4}" class="lbl lbl-other${tk ? " t-" + tk : ""}">${esc(r.label)}</text>`;
-      }
+      const badge = p => ico ? `<circle cx="${p.x}" cy="${p.y}" r="9" style="fill:var(--card);stroke:${c};stroke-width:1.5"/>` +
+        `<g transform="translate(${p.x - 5},${p.y - 5})" style="fill:none;stroke:${c};stroke-width:1.4;color:${c}">${ico}</g>` : "";
+      g.innerHTML = badge(mid);
+      if (relCaption(r)) caps.push({ i, r, g, ico, tk, badge });
       svg.appendChild(g);
     }
     const hit = document.createElementNS(NS, "path");
     hit.setAttribute("d", d);
     hit.setAttribute("class", "hit");
-    const t = document.createElementNS(NS, "title");
-    t.textContent = REL_TEXT[r.kind](S.items.get(r.src).subject, S.items.get(r.dst).subject, r.label);
-    hit.appendChild(t);
+    hit.onmousemove = ev => relTip(r, ev);
+    hit.onmouseleave = () => relTip(null);
     hit.addEventListener("click", ev => {
       ev.stopPropagation();
       // Выделить стрелку: в панели справа — что она значит и кнопки «Изменить», «Удалить»
@@ -2016,6 +2183,46 @@ function renderEdges() {
     }
     // Подписей у концов стрелки нет (пользователь попросил убрать): смысл — в панели по нажатию на стрелку
   });
+  // Подписи — когда известны все стрелки и значки; места запоминаем вместе с путями
+  if (caps.length) {
+    const badgeAt = m => ({ x: m.x - 10, y: m.y - 10, w: 20, h: 20 }), done = [];
+    for (const { i, r, g, ico, tk, badge } of caps) {
+      const x = routes[i], others = () => rels.map((q, k) => k !== i && routes[k]?.mid && relIcon(q) ? badgeAt(routes[k].mid) : null).filter(Boolean);
+      let c = x.cap;
+      if (!c) {
+        c = placeCaption(r.id, relCaption(r), x.mid, ico, routes, [...others(), ...(ico ? [badgeAt(x.mid)] : [])], done);
+        // Вокруг значка тесно — сдвигаем его вдоль стрелки вместе с подписью
+        if (c.cost >= 60) {
+          const L = linePts(x), rest = others();
+          for (const f of [0.42, 0.58, 0.34, 0.66, 0.26, 0.74]) {
+            const [mx, my] = L[Math.round((L.length - 1) * f)], m = { x: mx, y: my }, own = badgeAt(m);
+            if ([...rest, ...done, ...edgeObstacles(null, null)].some(o => o.x < own.x + 20 && o.x + o.w > own.x && o.y < own.y + 20 && o.y + o.h > own.y)) continue;
+            const c2 = placeCaption(r.id, relCaption(r), m, ico, routes, [...rest, own], done);
+            if (c2.cost < c.cost) { c = c2; x.mid = m; }
+            if (c.cost < 60) break;
+          }
+        }
+        if (!S.finalBoxes) x.cap = c;   // пока плитки едут — не запоминаем
+      }
+      g.innerHTML = badge(x.mid);
+      done.push(c);
+      g.insertAdjacentHTML("beforeend", `<text x="${c.x}" y="${c.y + 10.5}" class="lbl lbl-other${tk ? " t-" + tk : ""}">${esc(relCaption(r))}</text>`);
+      svg.insertBefore(g, svg.querySelector(".eh"));   // поверх линий, но под кружками выделенной стрелки
+    }
+  }
+  // Значок целиком ловит курсор: щелчок — выделить связь, наведение — название
+  rels.forEach((r, i) => {
+    const m = routes[i]?.mid;
+    if (!m || !relIcon(r)) return;
+    const h = document.createElementNS(NS, "path");
+    h.setAttribute("d", `M${m.x - 11},${m.y} a11,11 0 1 0 22,0 a11,11 0 1 0 -22,0`);
+    h.setAttribute("class", "hit");
+    h.style.cssText = "stroke-width:0;pointer-events:all";
+    h.onmousemove = ev => relTip(r, ev);
+    h.onmouseleave = () => relTip(null);
+    h.onclick = ev => { ev.stopPropagation(); clickRel(r, ev); };
+    svg.insertBefore(h, svg.querySelector(".eh"));
+  });
 }
 
 // ---------- масштаб и перемещение схемы ----------
@@ -2024,7 +2231,7 @@ function applyZoom() {
   c.style.transform = `scale(${S.zoom})`;
   $("#sizer").style.width = parseFloat(c.style.width) * S.zoom + "px";
   $("#sizer").style.height = parseFloat(c.style.height) * S.zoom + "px";
-  $("#zoomVal").textContent = Math.round(S.zoom * 100) + "%";
+  $("#zFit2").title = `Вместить всё (сейчас ${Math.round(S.zoom * 100)}%)`;
 }
 // Масштаб вокруг точки (px, py) в окне схемы: она остаётся на месте под курсором.
 function setZoom(z, px, py) {
@@ -2041,9 +2248,9 @@ function zoomFit() {
   setZoom(Math.min(1, (w.clientWidth - 10) / parseFloat(c.style.width), (w.clientHeight - 10) / parseFloat(c.style.height)));
   w.scrollTo(0, 0);
 }
-$("#zoomIn").onclick = $("#zIn2").onclick = () => setZoom(S.zoom * 1.2);
-$("#zoomOut").onclick = $("#zOut2").onclick = () => setZoom(S.zoom / 1.2);
-$("#zoomFit").onclick = $("#zFit2").onclick = zoomFit;
+$("#zIn2").onclick = () => setZoom(S.zoom * 1.2);
+$("#zOut2").onclick = () => setZoom(S.zoom / 1.2);
+$("#zFit2").onclick = zoomFit;
 // Колесо — обычная прокрутка (Shift+колесо — вбок); Ctrl+колесо — масштаб относительно курсора.
 // preventDefault нужен, иначе Ctrl+колесо увеличит всю страницу вместо схемы.
 $("#wrap").addEventListener("wheel", e => {
@@ -2273,18 +2480,39 @@ function setNest(id, still) {   // still: вернуть соседей на м�
   S.preview = null;   // остальные плитки возвращаются на свои места
   moveTiles();
 }
+// Куда встанут все перетаскиваемые, если та, за которую тянут, встанет в (x, y) контейнера pk. Взаимное расположение
+// сохраняется. Внутри своей фазы каждая остаётся в своей; в другую фазу переезжают все.
+function dragPreview(pk, x, y) {
+  const lead = drag.movers.find(m => m.id === drag.id), stay = pk === drag.pk;
+  const all = drag.movers.map(m => stay ? { id: m.id, pk: m.pk, x: m.lx + x - lead.lx, y: m.ly + y - lead.ly }
+    : { id: m.id, pk, x: Math.round(x + m.x - lead.x), y: Math.round(y + m.y - lead.y) });
+  for (const k of new Set(all.map(p => p.pk))) {   // не за левый и верхний край
+    const g = all.filter(p => p.pk === k), mx = Math.min(0, ...g.map(p => p.x)), my = Math.min(0, ...g.map(p => p.y));
+    for (const p of g) { p.x -= mx; p.y -= my; }
+  }
+  return { ...all.find(p => p.id === drag.id), all };
+}
 function dragMove(e) {
   if (!drag.started) {
     if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
     drag.started = true;
+    // Тащат одну из выбранных (Ctrl+щелчок) — едут все выбранные; вложенные в выбранную едут внутри неё
+    const picked = S.multi.has(drag.id) ? multiIds().filter(i => S.boxes.has(i)) : [drag.id];
+    const inner = new Map(picked.map(i => [i, descendants(i)]));
+    const top = picked.filter(i => !picked.some(j => j !== i && inner.get(j).has(i)));
+    if (!top.includes(drag.id)) drag.id = top.find(i => inner.get(i).has(drag.id));
     drag.pk = parentKey(drag.id);
+    drag.movers = top.map(i => {
+      const pk = parentKey(i), [ox, oy] = originOf(pk), b = S.boxes.get(i);
+      return { id: i, pk, x: b.x, y: b.y, lx: Math.round(b.x - ox), ly: Math.round(b.y - oy) };   // на схеме и внутри своей фазы
+    });
     drag.placesBefore = JSON.parse(JSON.stringify(S.place));   // для Ctrl+Z
     // Где внутри плитки её схватили: плитка едет за курсором, не перескакивая
     const [px, py] = canvasPoint({ clientX: drag.x, clientY: drag.y });
     const b = S.boxes.get(drag.id);
     drag.off = [px - b.x, py - b.y];
     drag.p0 = [px, py];   // точка захвата в координатах схемы (не экрана): прокрутка не сбивает плитку
-    drag.group = new Set([drag.id, ...descendants(drag.id)]);
+    drag.group = new Set(top.flatMap(i => [i, ...inner.get(i)]));
     drag.els = [...document.querySelectorAll("#canvas .wp, #canvas .frame")].filter(el => drag.group.has(+el.dataset.id));
     drag.els.forEach(el => el.classList.add("drag-src"));
     // Всё расположение фиксируется как есть: дальше только «вода», без перескоков по строкам
@@ -2331,7 +2559,7 @@ function dragMove(e) {
   if (drag.cand !== null && drag.cand !== undefined) return;
   const pk = drag.tgt;
   const [ox, oy] = originOf(pk);
-  const pv = { id: drag.id, pk, x: snap(x - drag.off[0] - ox), y: snap(y - drag.off[1] - oy) };
+  const pv = dragPreview(pk, snap(x - drag.off[0] - ox), snap(y - drag.off[1] - oy));
   const was = S.preview;
   S.preview = pv;
   drag.dx = dx; drag.dy = dy;
@@ -2350,11 +2578,14 @@ for (const type of ["keydown", "keyup"]) document.addEventListener(type, e => {
 });
 // Пунктирная рамка: куда встанет плитка, если отпустить
 function showDropBox() {
-  let box = $("#dropbox");
-  const b = drag && drag.started && S.preview && S.boxes.get(drag.id);
-  if (!b) { box?.remove(); return; }
-  if (!box) { box = document.createElement("div"); box.id = "dropbox"; $("#canvas").appendChild(box); }
-  Object.assign(box.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
+  const list = drag && drag.started ? previews().map(p => S.boxes.get(p.id)).filter(Boolean) : [];
+  const old = [...document.querySelectorAll("#canvas .dropbox")];
+  old.slice(list.length).forEach(n => n.remove());
+  list.forEach((b, k) => {
+    let box = old[k];
+    if (!box) { box = document.createElement("div"); box.className = "dropbox"; $("#canvas").appendChild(box); }
+    Object.assign(box.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
+  });
 }
 // Запомнить места всех плиток контейнера такими, как они стоят сейчас
 function freezePlaces(pk, ids) {
@@ -2380,38 +2611,39 @@ function dragEnd() {
     el.style.left = parseFloat(el.style.left) + d.dx + "px";
     el.style.top = parseFloat(el.style.top) + d.dy + "px";
   });
-  $("#dropbox")?.remove();
+  document.querySelectorAll("#canvas .dropbox").forEach(n => n.remove());
   $("#canvas").classList.remove("dragging", "nesting");
   document.querySelectorAll(".frame.drop-into").forEach(n => n.classList.remove("drop-into"));
   $("#edges").style.opacity = "";
   if (d.nest) {
     S.preview = null;
     S.place = d.placesBefore;   // остальные плитки не двигали
-    return askMove(d.id, d.nest);
+    return askNest(d.movers.map(m => m.id), d.nest);
   }
   if (!pv) { S.preview = null; S.place = d.placesBefore; render(); return; }
   layoutAll();   // раскладка с плиткой на новом месте
   const it = S.items.get(d.id);
   if (pv.pk === d.pk) {
-    freezePlaces(pv.pk, visKids(pv.pk));
+    for (const k of new Set(d.movers.map(m => m.pk))) freezePlaces(k, visKids(k));
     S.preview = null;
     savePlace();
     const before = d.placesBefore, after = JSON.parse(JSON.stringify(S.place));
     const put = v => { S.place = JSON.parse(JSON.stringify(v)); savePlace(); };
-    pushHistory({ local: true, label: `место «${it.subject}»`, undoLocal: () => put(before), redoLocal: () => put(after) });
+    pushHistory({ local: true, label: d.movers.length > 1 ? `место ${d.movers.length} задач` : `место «${it.subject}»`, undoLocal: () => put(before), redoLocal: () => put(after) });
     render();
     return;
   }
   // В другую фазу (или на верхний уровень): соседи там уже раздвинулись — запоминаем их места,
   // а место самой плитки применим, когда перенос сохранится в OpenProject
   freezePlaces(pv.pk, visKids(pv.pk));
-  const b = S.boxes.get(d.id), [ox, oy] = originOf(pv.pk);
-  const slot = { id: d.id, pk: pv.pk, x: Math.round(b.x - ox), y: Math.round(b.y - oy) };
+  const [ox, oy] = originOf(pv.pk);
+  const slots = d.movers.map(m => { const b = S.boxes.get(m.id); return { id: m.id, pk: pv.pk, x: Math.round(b.x - ox), y: Math.round(b.y - oy) }; });
+  const slot = slots[0];
   S.preview = null;
   savePlace();
-  askMove(d.id, pv.pk || null);
+  askNest(d.movers.map(m => m.id), pv.pk || null);
   if (it.draft) { S.place[d.id] = { pk: slot.pk, x: slot.x, y: slot.y }; savePlace(); render(); }
-  else S.moveSlot = slot;
+  else S.moveSlot = slots;
 }
 $("#resetOrder").onclick = () => {
   if (viewBlock()) return;
@@ -2552,10 +2784,10 @@ function renderPanel() {
       `</div>` +
     `<h4>Сроки</h4><button class="pchoose dchoose" data-act="dates" title="Нажмите, чтобы изменить сроки">` +
       `<span>${pv("dates", esc(datesText(it))) || esc(datesText(it)) + len}</span><span class="arr">▾</span></button>` +
-    pctBlock([it.id]) +
     (od ? `<div class="line od">Просрочена на ${od} ${plural(od, "день", "дня", "дней")}</div>` : "") +
     (daysToStart(it) ? `<div class="line fut">Ещё не началась: ${esc(startsText(it))}</div>` : "") +
     mode +
+    pctBlock([it.id]) +
     pendBox([it.id]) +
     `<h4>Люди</h4>` +
     `<div class="explain">${esc(S.fields.assignee)}</div>${peopleBlock(shownPeople(it, "assignees"), "assignees")}` +
@@ -2727,8 +2959,9 @@ async function savePending(btn) {
     clear();
     // Перенесли перетаскиванием — плитка встаёт туда, куда её отпустили
     // (y чуть меньше: при равной высоте перенесённая плитка встаёт первой, соседи уступают)
-    const m = S.moveSlot;
-    if (m && ok.some(j => j.id === m.id && j.after.parent)) { S.place[m.id] = { pk: m.pk, x: m.x, y: m.y - 1 }; savePlace(); S.moveSlot = null; }
+    const landed = (S.moveSlot || []).filter(m => ok.some(j => j.id === m.id && j.after.parent));
+    for (const m of landed) S.place[m.id] = { pk: m.pk, x: m.x, y: m.y - 1 };
+    if (landed.length) { savePlace(); S.moveSlot = null; }
     // % родителей — прежних и новых (после переноса)
     for (const j of ok) if (j.after.parent) for (const i of [j.after.parent.parent, ...rollChain([j.after.parent.parent])]) if (i) chain.add(i);
     const roll = await rollSave(chain), rolled = rollDoneText(roll);
@@ -2826,10 +3059,9 @@ function pctBlock(ids) {
   const differ = !vals.every(x => x === vals[0]);
   const v = differ ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : vals[0];
   return `<h4>% завершения</h4><div class="pctctl${S.view ? " ro" : ""}" data-ids="${ids.join(",")}" tabindex="0" ` +
-    `title="${S.view ? "Режим просмотра" : `Колесо мыши: ±${S.cfg.step}% (с Shift — ±1%). Можно нажать или потянуть по полосе.`}">` +
+    `title="${S.view ? "Режим просмотра" : `Колесо мыши: ±${S.cfg.step}% (с Shift — ±1%). Можно нажать или потянуть по полосе, стрелки ← →.`}">` +
     `<div class="pct"><span style="width:${v}%;background:${pctColor(v)}"></span></div><b>${differ ? "разные" : v + "%"}</b></div>` +
-    (S.view ? "" : `<div class="explain">Колесо: ±${S.cfg.step}%, с Shift — ±1%; можно нажать или потянуть по полосе, стрелки ← →. ` +
-      `В OpenProject — по кнопке «Сохранить в OpenProject».` + (own.length < ids.length ? " Родительских задач не касается: их % считается по вложенным." : "") + `</div>`);
+    (own.length < ids.length ? `<div class="explain">Родительских задач не касается: их % считается по вложенным.</div>` : "");
 }
 // Значение на экране: несохранённое, если есть, иначе как в OpenProject
 function pctShown(it) {
@@ -2959,8 +3191,6 @@ function renderOverview(notice) {
   if (!pid) { panel.innerHTML = notice; return; }
   if (!S.overview || S.overview.pid !== pid) loadOverview(pid);
   const o = S.overview;
-  const help = `<div class="explain" style="margin-top:6px">Нажмите на задачу, чтобы увидеть подробности; Ctrl+щелчок — выбрать несколько. ` +
-    `<span class="lnk" data-help>Инструкция</span> — в ⚙.</div>`;
   let body;
   if (o.loading) body = `<p class="muted">Загружаю «Обзор» проекта…</p>`;
   else if (o.error) body = `<p class="muted">«Обзор» не загрузился: ${esc(o.error)}</p>`;
@@ -2995,34 +3225,34 @@ function renderOverview(notice) {
         return `<div class="ov-card"><h4>${esc(w.name)}${canPen ? pen(w.id) : ""}</h4>${inner}</div>`;
       }).join("");
   }
-  panel.innerHTML = notice + body + help +
+  panel.innerHTML = notice + body +
     (S.clip ? `<p class="explain">В буфере: #${S.clip} ${esc(S.items.get(S.clip)?.subject)}</p>` : "");
   bindPanel();
 }
 
 // ---------- шестерёнка: версия, инструкция, настройки ----------
 const HELP_HTML = `<table class="help-table"><tbody>
-  <tr><th>Ctrl+щелчок по задачам</th><td>Выбрать несколько и поменять у всех статус, приоритет, сроки, описание, % завершения.</td></tr>
-  <tr><th>% завершения</th><td>В панели задачи: колесо мыши (шаг — выше, с Shift — 1%), щелчок или протяжка по полосе, стрелки ← →.</td></tr>
-  <tr><th>Синяя точка у края плитки</th><td>Потяните к другой задаче — появится стрелка (связь). С Ctrl — к нескольким задачам.</td></tr>
-  <tr><th>Значок «↗ фаза» / «↙ фаза» на плитке</th><td>Связь в виде порта, обычно с задачей из другой фазы. Щелчок — показать стрелку и окно связи (изменить, удалить), двойной щелчок — перейти к задаче. Длинные стрелки вместо значков — в ⚙.</td></tr>
-  <tr><th>Порт или стрелка</th><td>Любую связь можно показать стрелкой или значками-портами на плитках: щёлкните по ней и переключите «порт ↔ стрелка» справа. Ctrl+щелчок по стрелкам и значкам — выделить несколько и переключить вместе.</td></tr>
-  <tr><th>Щелчок по стрелке</th><td>Пояснение, «Изменить» и «Удалить связь». Кружки на концах тянутся по краю плитки, кружок в середине изгибает стрелку; двойной щелчок по кружку — как было.</td></tr>
-  <tr><th>Щелчок по имени человека</th><td>На плитке, в панели задачи и в «Обзоре»: «Профиль» (почта, проекты, задачи), «Просмотр задач» (список, из него же новая задача для человека), «Назначить исполнителем…» и «Назначить проверяющим…» — затем щёлкните по задаче. В OpenProject — после «Сохранить в OpenProject».</td></tr>
-  <tr><th>Перетаскивание плитки</th><td>Внутри фазы — куда угодно (фаза растянется, мешающие соседи уедут вниз); на другую фазу — перенос в неё, номер сохранится; за рамку фазы — на верхний уровень.</td></tr>
-  <tr><th>Задачу внутрь другой задачи</th><td>Потяните плитку и подержите над серединой другой задачи, пока не появится «вложить сюда». С зажатым Shift — сразу, и соседи не разъезжаются. Или правой кнопкой по задаче: «Создать подзадачу», «Вложить задачу…» (выбрать из списка, можно несколько), «Вложить вырезанное».</td></tr>
-  <tr><th>Правая кнопка мыши</th><td>Меню: создать фазу, задачу, точку, мероприятие; копировать, вырезать, удалить.</td></tr>
-  <tr><th>Delete</th><td>Удалить выделенную задачу (с подтверждением).</td></tr>
-  <tr><th>Ctrl+X, затем Ctrl+V</th><td>Перенести выделенную задачу в выделенную фазу.</td></tr>
-  <tr><th>Ctrl+C, затем Ctrl+V</th><td>Копия задачи в выделенной фазе (номер новый).</td></tr>
-  <tr><th>Ctrl+Z / Ctrl+Y</th><td>Отменить / повторить.</td></tr>
-  <tr><th>Колесо мыши</th><td>Прокрутка схемы, с Shift — вбок.</td></tr>
-  <tr><th>Ctrl+колесо, зажатое колесо и мышь вперёд/назад</th><td>Масштаб.</td></tr>
-  <tr><th>Перетаскивание пустого места</th><td>Сдвинуть схему.</td></tr>
-  <tr><th>Режим просмотра</th><td>Ничего не двигается и не меняется в OpenProject.</td></tr>
+  <tr><th>Ctrl+щелчок по задачам</th><td>Выбрать несколько и поменять у всех статус, приоритет, сроки, описание, % завершения. Потяните любую из выбранных — переедут все вместе.</td><td class="hq">${window.LazyOPsetHelp.q("hw-multi")}</td></tr>
+  <tr><th>% завершения</th><td>В панели задачи: колесо мыши (шаг — выше, с Shift — 1%), щелчок или протяжка по полосе, стрелки ← →.</td><td class="hq">${window.LazyOPsetHelp.q("hw-pct")}</td></tr>
+  <tr><th>Синяя точка у края плитки</th><td>Потяните к другой задаче — появится стрелка (связь). С Ctrl — к нескольким задачам.</td><td class="hq">${window.LazyOPsetHelp.q("hw-dot")}</td></tr>
+  <tr><th>Значок «↗ фаза» / «↙ фаза» на плитке</th><td>Связь в виде порта, обычно с задачей из другой фазы. Щелчок — показать стрелку и окно связи (изменить, удалить), двойной щелчок — перейти к задаче. Длинные стрелки вместо значков — в ⚙.</td><td class="hq">${window.LazyOPsetHelp.q("hw-port")}</td></tr>
+  <tr><th>Порт или стрелка</th><td>Любую связь можно показать стрелкой или значками-портами на плитках: щёлкните по ней и переключите «порт ↔ стрелка» справа. Ctrl+щелчок по стрелкам и значкам — выделить несколько и переключить вместе.</td><td class="hq">${window.LazyOPsetHelp.q("hw-view")}</td></tr>
+  <tr><th>Щелчок по стрелке</th><td>Пояснение, «Изменить» и «Удалить связь». Кружки на концах тянутся по краю плитки, кружок в середине изгибает стрелку; двойной щелчок по кружку — как было.</td><td class="hq">${window.LazyOPsetHelp.q("hw-edge")}</td></tr>
+  <tr><th>Щелчок по имени человека</th><td>На плитке, в панели задачи и в «Обзоре»: «Профиль» (почта, проекты, задачи), «Просмотр задач» (список, из него же новая задача для человека), «Назначить исполнителем…» и «Назначить проверяющим…» — затем щёлкните по задаче. В OpenProject — после «Сохранить в OpenProject».</td><td class="hq">${window.LazyOPsetHelp.q("hw-person")}</td></tr>
+  <tr><th>Перетаскивание плитки</th><td>Внутри фазы — куда угодно (фаза растянется, мешающие соседи уедут вниз); на другую фазу — перенос в неё, номер сохранится; за рамку фазы — на верхний уровень.</td><td class="hq">${window.LazyOPsetHelp.q("hw-drag")}</td></tr>
+  <tr><th>Задачу внутрь другой задачи</th><td>Потяните плитку и подержите над серединой другой задачи, пока не появится «вложить сюда». С зажатым Shift — сразу, и соседи не разъезжаются. Или правой кнопкой по задаче: «Создать подзадачу», «Вложить задачу…» (выбрать из списка, можно несколько), «Вложить вырезанное».</td><td class="hq">${window.LazyOPsetHelp.q("hw-nest")}</td></tr>
+  <tr><th>Правая кнопка мыши</th><td>Меню: создать фазу, задачу, точку, мероприятие; копировать, вырезать, удалить.</td><td class="hq">${window.LazyOPsetHelp.q("hw-menu")}</td></tr>
+  <tr><th>Delete</th><td>Удалить выделенную задачу (с подтверждением).</td><td class="hq">${window.LazyOPsetHelp.q("hw-del")}</td></tr>
+  <tr><th>Ctrl+X, затем Ctrl+V</th><td>Перенести выделенную задачу в выделенную фазу.</td><td class="hq">${window.LazyOPsetHelp.q("hw-cut")}</td></tr>
+  <tr><th>Ctrl+C, затем Ctrl+V</th><td>Копия задачи в выделенной фазе (номер новый).</td><td class="hq">${window.LazyOPsetHelp.q("hw-copy")}</td></tr>
+  <tr><th>Ctrl+Z / Ctrl+Y</th><td>Отменить / повторить.</td><td class="hq">${window.LazyOPsetHelp.q("hw-undo")}</td></tr>
+  <tr><th>Колесо мыши</th><td>Прокрутка схемы, с Shift — вбок.</td><td class="hq">${window.LazyOPsetHelp.q("hw-wheel")}</td></tr>
+  <tr><th>Ctrl+колесо, зажатое колесо и мышь вперёд/назад</th><td>Масштаб.</td><td class="hq">${window.LazyOPsetHelp.q("hw-zoom")}</td></tr>
+  <tr><th>Перетаскивание пустого места</th><td>Сдвинуть схему.</td><td class="hq">${window.LazyOPsetHelp.q("hw-pan")}</td></tr>
+  <tr><th>Режим просмотра</th><td>Ничего не двигается и не меняется в OpenProject.</td><td class="hq">${window.LazyOPsetHelp.q("hw-ro")}</td></tr>
 </tbody></table>`;
 async function openSettings(showHelp) {
-  const bg = $("#setBg"), body = $("#setBody");
+  const bg = $("#setBg"), body = $("#setBody"), shq = window.LazyOPsetHelp.q;   // «?» у разделов — sethelp.js
   let ver = "";
   try { ver = (await api("/api/changelog?since=")).current; } catch { /* версия не обязательна */ }
   body.innerHTML =
@@ -3030,10 +3260,10 @@ async function openSettings(showHelp) {
       `<button id="setUpd" type="button" title="Спросить GitHub сейчас, не дожидаясь ежечасной проверки">Проверить обновления</button>` +
       `<button id="setTour" type="button" title="Короткий гайд с анимациями: проект, фазы и задачи, сроки, люди, связи">Показать приветствие</button></div>` +
     `<div class="set-row" id="setUpdSt" role="status" hidden></div>` +
-    `<h4>Отображение</h4>` +
+    `<h4>Отображение${shq("view")}</h4>` +
     `<label class="set-row"><input type="checkbox" id="setPct" ${S.cfg.pct ? "checked" : ""}> показывать % завершения на плитках и в панели</label>` +
     `<label class="set-row">Шаг колеса для % завершения: <input type="number" id="setStep" min="1" max="50" value="${S.cfg.step}"> % (с Shift — 1%)</label>` +
-    `<h4>Родительские задачи и фазы</h4>` +
+    `<h4>Родительские задачи и фазы${shq("parents")}</h4>` +
     `<div class="explain">Что показывать в шапке рамки, под номером и датами.</div>` +
     [["Задачи с подзадачами", "Task"], ["Фазы", "Phase"]].map(([t, k]) => `<div class="set-row set-head"><span>${t}:</span>` +
       `<label><input type="checkbox" data-head="headPpl${k}" ${S.cfg["headPpl" + k] ? "checked" : ""}> исполнители и проверяющие</label>` +
@@ -3042,17 +3272,21 @@ async function openSettings(showHelp) {
     `<div class="explain"><b>Выключено:</b> само ничего не считается, % у родителей вы ставите и сохраняете вручную, как у обычных задач.</div>` +
     `<div class="explain"><b>Включено:</b> % родителя — среднее по вложенным задачам (закрытые учитываются, «Отклонена» — нет), вручную он не меняется. В OpenProject записывается вместе с вашей правкой подзадачи; если задачи изменил кто-то другой, LazyOP предложит пересчитать.</div>` +
     `<div class="explain" id="setHeadOff">Проценты сейчас скрыты везде: включите «показывать % завершения» выше.</div>` +
-    `<h4>Автоматическая раскладка</h4>` +
+    `<h4>Автоматическая раскладка${shq("layout")}</h4>` +
     `<div class="explain">Как выстраиваются плитки после нажатия «Сбросить расположение» (и в фазах, где плитки ещё не двигали).</div>` +
     `<label class="set-row"><input type="radio" name="setDir" value="h" ${S.cfg.dir === "h" ? "checked" : ""}> слева направо (что раньше — левее)</label>` +
     `<label class="set-row"><input type="radio" name="setDir" value="down" ${S.cfg.dir === "down" ? "checked" : ""}> сверху вниз (что раньше — выше)</label>` +
     `<label class="set-row"><input type="radio" name="setDir" value="up" ${S.cfg.dir === "up" ? "checked" : ""}> снизу вверх (что раньше — ниже)</label>` +
     `<div class="explain">Связанные задачи идут цепочкой: длинная ветка — прямо, ответвления — рядом. Разные цепочки не перемешиваются, задачи без связей — после них, по дате начала. Сами фазы всегда идут сверху вниз по дате; фаза, задачи которой зависят от другой фазы, встаёт сразу под ней.</div>` +
-    `<h4>Связи между фазами</h4>` +
+    `<h4>Связи между фазами${shq("ports")}</h4>` +
     `<label class="set-row"><input type="checkbox" id="setPorts" ${S.cfg.ports ? "checked" : ""}> показывать значками на плитках (↗ куда, ↙ откуда) вместо длинных стрелок; если задачи рядом — обычной стрелкой</label>` +
     `<div class="explain">Щелчок по значку покажет стрелку целиком и откроет окно связи; двойной щелчок — перейти к задаче на другом конце. Вид отдельной связи — порт или стрелка — переключается в её окне и важнее этой галочки.</div>` +
+    `<h4>Подписи связей${shq("labels")}</h4>` +
+    `<label class="set-row"><input type="checkbox" id="setRelLbl" ${S.cfg.relLbl ? "checked" : ""}> показывать названия у стрелок со значком (блокирует, включает, требует…)</label>` +
+    `<div class="explain">Без галочки название появится, если навести курсор на значок. У стрелок без значка («предшествует», «связано с») оно всегда показывается только рядом с курсором.</div>` +
     `<details id="setHelp" ${showHelp ? "open" : ""}><summary><b>Инструкция</b></summary>${HELP_HTML}</details>`;
-  const close = () => { bg.hidden = true; document.removeEventListener("keydown", key, true); };
+  window.LazyOPsetHelp.bind(body);
+  const close = () => { bg.hidden = true; window.LazyOPsetHelp.hide(); document.removeEventListener("keydown", key, true); };
   const key = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
   bg.querySelectorAll("[data-close]").forEach(b => b.onclick = close);
   bg.onmousedown = e => { if (e.target === bg) close(); };
@@ -3081,6 +3315,11 @@ async function openSettings(showHelp) {
     e.target.value = S.cfg.step;
     localStorage.setItem("lazyop.pctStep", String(S.cfg.step));
     renderPanel();
+  };
+  $("#setRelLbl").onchange = e => {
+    S.cfg.relLbl = e.target.checked;
+    localStorage.setItem("lazyop.relLabels", S.cfg.relLbl ? "1" : "0");
+    render();
   };
   $("#setPorts").onchange = e => {
     S.cfg.ports = e.target.checked;
@@ -3119,6 +3358,7 @@ async function openSettings(showHelp) {
     } catch (e) { toast("Не удалось получить список изменений: " + e.message, true); }
   };
   bg.hidden = false;
+  body.scrollTop = 0;
   if (showHelp) $("#setHelp").scrollIntoView({ block: "nearest" });
 }
 $("#gear").onclick = () => openSettings(false);
@@ -3126,7 +3366,7 @@ $("#gear").onclick = () => openSettings(false);
 // В режиме просмотра правку не начинаем, а коротко объясняем почему
 function viewBlock() {
   if (!S.view) return false;
-  toast("Включён режим просмотра: правки выключены. Снимите галочку «режим просмотра», чтобы менять.");
+  toast("Включён режим просмотра: правки выключены. Чтобы менять, нажмите на переключатель с глазиком вверху.");
   return true;
 }
 function bindPanel() {
@@ -3190,7 +3430,6 @@ function bindPanel() {
     });
     if (!ovt.dataset.focused) { ovt.focus(); ovt.dataset.focused = "1"; }
   }
-  panel.querySelectorAll("[data-help]").forEach(b => b.addEventListener("click", () => openSettings(true)));
   panel.querySelectorAll("[data-desc-mode]").forEach(r => r.addEventListener("change", () => { S.mDesc.mode = r.value; }));
   const mdesc = panel.querySelector("#mDesc");
   if (mdesc) mdesc.addEventListener("input", () => { S.mDesc.text = mdesc.value; });
@@ -3660,7 +3899,7 @@ function partParent(ids, toParent) {
 function askNest(ids, target) {
   if (!ids.length) return;
   if (ids.length === 1) return askMove(ids[0], target);
-  dropGroupPend();
+  if (ids.join() !== multiIds().join()) dropGroupPend();   // те же задачи — их несохранённые правки остаются
   S.moveSlot = null;
   S.sel = null;
   S.selRel = null;
@@ -4474,6 +4713,15 @@ gq.addEventListener("focus", () => { if (gres.innerHTML && gq.value.trim()) gres
 document.addEventListener("mousedown", e => { if (!e.target.closest(".gsearch")) gres.hidden = true; });
 
 // ---------- клавиатура и панель инструментов ----------
+// Щелчок мимо выделенного текста снимает выделение (схема и панель сами его не снимают)
+document.addEventListener("mousedown", e => {
+  if (e.button === 0 && textPicked() && !e.target.closest(".desc, .ov-md, .mail")) getSelection().removeAllRanges();
+}, true);
+// Мышью выделен кусок описания (задачи или проекта) или почта в профиле
+function textPicked() {
+  const s = getSelection(), n = s.anchorNode;
+  return !s.isCollapsed && !!(n && (n.nodeType === 1 ? n : n.parentElement)?.closest(".desc, .ov-md, .mail"));
+}
 document.addEventListener("keydown", e => {
   const tag = (e.target.tagName || "").toLowerCase();
   if ((e.ctrlKey || e.metaKey) && (e.code === "KeyF" || /^[fа]$/i.test(e.key || ""))) { e.preventDefault(); gq.focus(); gq.select(); return; }
@@ -4493,12 +4741,15 @@ document.addEventListener("keydown", e => {
   const k = e.code === "KeyC" || ch === "c" || ch === "с" ? "c"
           : e.code === "KeyX" || ch === "x" || ch === "ч" ? "x"
           : e.code === "KeyV" || ch === "v" || ch === "м" ? "v" : "";
+  if ((k === "c" || k === "x") && textPicked()) return;   // выделен текст описания — копируется он, а не задача
   if (k === "c" && S.sel) { e.preventDefault(); copySel("copy"); }
   if ((k === "x" && S.sel) || k === "v") { e.preventDefault(); if (viewBlock()) return; }
   if (k === "x" && S.sel) { e.preventDefault(); copySel("cut"); }
   if (k === "v") { e.preventDefault(); pasteSel(); }
 });
 $("#reload").onclick = () => { S.rollSkip = null; load(); };
+// Переключили мышью — не держим фокус на галочке, иначе Ctrl+Z, Delete и другие клавиши схемы не работают
+document.querySelector(".toolbar").addEventListener("change", e => { if (!e.target.matches(":focus-visible")) e.target.blur(); });
 $("#undoBtn").onclick = () => stepHistory(true);
 $("#redoBtn").onclick = () => stepHistory(false);
 $("#showClosed").onchange = e => { S.showClosed = e.target.checked; render(); };
@@ -4506,6 +4757,8 @@ function applyView() {
   document.body.classList.toggle("viewmode", S.view);
   $("#viewMode").checked = S.view;
   $("#undoBtn").hidden = $("#redoBtn").hidden = S.view;
+  $(".view-l").title = S.view ? "Режим просмотра: ничего не двигается и не меняется в OpenProject. Нажмите, чтобы редактировать."
+    : "Режим редактирования. Нажмите, чтобы включить просмотр: ничего не двигается и не меняется в OpenProject.";
 }
 $("#viewMode").onchange = e => {
   S.view = e.target.checked;

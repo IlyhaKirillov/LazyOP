@@ -94,7 +94,8 @@ header.top button:hover { border-color: var(--brt-orange); }
 select, input[type=text], input[type=password], input:not([type]), textarea {
   background: var(--field); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px;
 }
-select:focus, input:focus, textarea:focus, button:focus-visible {
+/* галочки и списки — только с клавиатуры: после щелчка мышью подсветка не остаётся */
+select:focus-visible, input:focus:not([type=checkbox]):not([type=radio]), input:focus-visible, textarea:focus, button:focus-visible {
   outline: 2px solid var(--brt-orange); outline-offset: 1px;
 }
 header.top select { background: rgba(255,255,255,.95); color: #13233a; border-color: transparent; min-width: 240px; }
