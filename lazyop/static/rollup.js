@@ -75,7 +75,7 @@ function rollDiff(calc, ids) {
   const out = [];
   for (const [id, v] of calc) {
     const it = S.items.get(id);
-    if ((!ids || ids.has(id)) && (it.percentDone || 0) !== v) out.push({ id, before: it.percentDone, after: v });
+    if (!it.pid && (!ids || ids.has(id)) && (it.percentDone || 0) !== v) out.push({ id, before: it.percentDone, after: v });
   }
   return out;
 }

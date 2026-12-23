@@ -63,6 +63,8 @@ def normalize_wp(wp, fields, statuses, types, base_url):
         "priority": (links.get("priority") or {}).get("title"),
         "percentDone": wp.get("percentageDone"),
         "description": desc.get("raw") or "",
+        # проект самой задачи: на диаграмме Ганта с несколькими проектами правки уходят в него
+        "projectId": _id_from_href((links.get("project") or {}).get("href")),
         "url": f"{base_url}/work_packages/{wp['id']}",
     }
 

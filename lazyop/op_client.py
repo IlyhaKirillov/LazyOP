@@ -9,6 +9,7 @@
 import base64
 import http.client
 import json
+import re
 import ssl
 import urllib.error
 import urllib.parse
@@ -107,9 +108,11 @@ class OpenProjectClient:
         items = self._get_all("/api/v3/projects")
         out = []
         for p in items:
-            parent = (p.get("_links", {}).get("parent") or {}).get("title")
+            parent = p.get("_links", {}).get("parent") or {}
+            num = re.search(r"/(?:projects|workspaces)/(\d+)$", parent.get("href") or "")
             out.append({"id": p["id"], "identifier": p.get("identifier"), "name": p.get("name"),
-                        "parent": parent, "active": p.get("active", True)})
+                        "parent": parent.get("title"), "parentId": int(num.group(1)) if num else None,
+                        "active": p.get("active", True)})
         return out
 
     def assignees(self, project_id: int):
@@ -326,18 +329,29 @@ class OpenProjectClient:
         data = self._request("GET", "/api/v3/work_packages",
                              {"filters": json.dumps(filters), "pageSize": limit,
                               "sortBy": json.dumps([["updatedAt", "desc"]])})
-        out = []
-        for w in data.get("_embedded", {}).get("elements", []):
-            links = w.get("_links", {})
-            proj = links.get("project") or {}
-            out.append({
-                "id": w["id"], "subject": w.get("subject", ""),
-                "type": (links.get("type") or {}).get("title", ""),
-                "status": (links.get("status") or {}).get("title", ""),
-                "projectId": int(proj["href"].rstrip("/").split("/")[-1]) if proj.get("href", "").rstrip("/").split("/")[-1].isdigit() else None,
-                "project": proj.get("title", ""),
-            })
-        return out
+        return [self._brief(w) for w in data.get("_embedded", {}).get("elements", [])]
+
+    @staticmethod
+    def _brief(w):
+        """Задача вне открытого проекта: только то, что нужно в списке поиска и у связи."""
+        links = w.get("_links", {})
+        proj = links.get("project") or {}
+        num = (proj.get("href") or "").rstrip("/").split("/")[-1]
+        return {
+            "id": w["id"], "subject": w.get("subject", ""),
+            "type": (links.get("type") or {}).get("title", ""),
+            "status": (links.get("status") or {}).get("title", ""),
+            "projectId": int(num) if num.isdigit() else None,
+            "project": proj.get("title", ""),
+            "start": w.get("startDate") or w.get("date"), "due": w.get("dueDate") or w.get("date"),
+        }
+
+    def work_packages_brief(self, ids):
+        """Задачи по номерам, из любых проектов. Недоступные сервер просто не отдаёт."""
+        out, ids = [], [str(i) for i in ids]
+        for k in range(0, len(ids), 100):
+            out += self._get_all("/api/v3/work_packages", {"filters": json.dumps([{"id": {"operator": "=", "values": ids[k:k + 100]}}])})
+        return [self._brief(w) for w in out]
 
     # ---------- запись ----------
 

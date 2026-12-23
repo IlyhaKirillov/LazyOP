@@ -61,10 +61,12 @@
     <span class="sep"></span>
     <span class="name">LazyOP</span>
   </span>
-  <nav class="nav"><a href="/"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1.75" width="12" height="12.5" rx="2"/><path d="M5 5.5h6M5 8h6M5 10.5h4"/></svg>Конструктор работ</a><a href="/meetings" class="on"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5a1.5 1.5 0 0 1 1.5-1.5h6A1.5 1.5 0 0 1 11 3.5v3.5A1.5 1.5 0 0 1 9.5 8.5H6L3.5 10.5V8.5h0A1.5 1.5 0 0 1 2 7z"/><path d="M13 6.5h.5A1.5 1.5 0 0 1 15 8v3.5a1.5 1.5 0 0 1-1.5 1.5h0v2L11 13H8.5A1.5 1.5 0 0 1 7 11.5V11"/></svg>Совещания</a></nav>
-  <span id="projParent" class="proj-parent"></span>
-  <select id="project" title="Проект" class="placeholder">
+  <nav class="nav"><a href="/"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1.75" width="12" height="12.5" rx="2"/><path d="M5 5.5h6M5 8h6M5 10.5h4"/></svg>Конструктор работ</a><a href="/gantt"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2v12h12"/><path d="M4.75 4.25h4.5M6.75 7.5h5M9.25 10.75h4.25" stroke-width="2.2"/></svg>Диаграмма Ганта</a><a href="/meetings" class="on"><svg class="ni" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5a1.5 1.5 0 0 1 1.5-1.5h6A1.5 1.5 0 0 1 11 3.5v3.5A1.5 1.5 0 0 1 9.5 8.5H6L3.5 10.5V8.5h0A1.5 1.5 0 0 1 2 7z"/><path d="M13 6.5h.5A1.5 1.5 0 0 1 15 8v3.5a1.5 1.5 0 0 1-1.5 1.5h0v2L11 13H8.5A1.5 1.5 0 0 1 7 11.5V11"/></svg>Совещания</a></nav>
+  <select id="mainProject" class="psel placeholder" title="Главный проект" aria-label="Главный проект">
     <option value="" disabled selected>Выберите проект</option>
+  </select>
+  <select id="project" class="psel placeholder" title="Подпроект — сначала выберите главный проект" aria-label="Подпроект" disabled>
+    <option value="" disabled selected>Подпроект</option>
   </select>
   <span class="grow"></span>
   <span id="who" class="who"></span>
@@ -90,6 +92,8 @@
 <div id="viewer" hidden><img alt=""><div class="cap"></div></div>
 
 <script src="/static/theme.js"></script>
+<script src="/static/dropdown.js"></script>
+<script src="/static/projects.js"></script>
 <script src="/static/update.js"></script>
 <script>
 "use strict";
@@ -106,6 +110,7 @@ async function api(url) {
 }
 const S = { projects: [], data: { upcoming: [], past: [] }, tab: "upcoming", sel: null };
 const projectSel = $("#project");
+ProjectPick.init($("#mainProject"), projectSel);
 
 // ---------- даты ----------
 const WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
@@ -137,63 +142,55 @@ async function init() {
     const [info, projects] = await Promise.all([api("/api/info"), api("/api/projects")]);
     $("#who").textContent = info.me.name + " · " + info.base_url.replace(/^https?:\/\//, "");
     S.projects = projects;
-    fillProjects(projects);
+    ProjectPick.fill(projects);   // тот же проект, что в конструкторе
     if (projectSel.value) await load();
-    else $("#list").innerHTML = '<div class="empty">Выберите проект вверху.</div>';
+    else clearList();
   } catch (e) { $("#list").innerHTML = `<div class="empty err">Ошибка: ${esc(e.message)}</div>`; }
 }
-function fillProjects(projects) {
-  const groups = {};
-  for (const p of projects) (groups[p.parent || "Верхний уровень"] ||= []).push(p);
-  projectSel.innerHTML = '<option value="" disabled selected>Выберите проект</option>';
-  for (const g of Object.keys(groups).sort()) {
-    const og = document.createElement("optgroup");
-    og.label = g;
-    for (const p of groups[g].sort((a, b) => a.name.localeCompare(b.name))) {
-      const o = document.createElement("option");
-      o.value = p.id; o.textContent = p.name;
-      og.appendChild(o);
-    }
-    projectSel.appendChild(og);
-  }
-  const saved = localStorage.getItem("lazyop.project");   // тот же проект, что в конструкторе
-  if (saved && projects.some(p => String(p.id) === saved)) projectSel.value = saved;
-  updateProjectLabel();
-}
-function updateProjectLabel() {
-  projectSel.classList.toggle("placeholder", !projectSel.value);
-  const p = S.projects.find(x => String(x.id) === projectSel.value);
-  $("#projParent").textContent = p && p.parent ? p.parent + " ›" : "";
+const SIDE_HINT = '<div class="note">Нажмите на совещание, чтобы увидеть подробности и вложения.</div>';
+// Подпроект не выбран: совещания прежнего проекта убираем
+function clearList() {
+  load.n = (load.n || 0) + 1;   // ответ на прежний запрос уже не нужен
+  S.data = { upcoming: [], past: [] }; S.sel = null;
+  $("#nUp").textContent = $("#nPast").textContent = "";
+  $("#list").innerHTML = `<div class="empty">${esc(ProjectPick.hint())}</div>`;
+  $("#side").innerHTML = SIDE_HINT;
+  $("#reload").disabled = false;
 }
 projectSel.addEventListener("change", () => {
-  localStorage.setItem("lazyop.project", projectSel.value);
-  updateProjectLabel();
+  if (!projectSel.value) return clearList();
   S.sel = null;
+  $("#side").innerHTML = SIDE_HINT;
   load();
 });
 
 // ---------- список ----------
 async function load() {
+  const pid = projectSel.value;
+  if (!pid) return;
+  const mine = load.n = (load.n || 0) + 1;   // пока ждём, могли открыть другой проект
   $("#reload").disabled = true;
   $("#list").innerHTML = '<div class="empty">Загрузка…</div>';
   try {
-    S.data = await api("/api/meetings?project=" + projectSel.value);
+    const data = await api("/api/meetings?project=" + pid);
+    if (mine !== load.n) return;
+    S.data = data;
     // Нет предстоящих — сразу показываем прошедшие
     if (!S.data.upcoming.length && S.data.past.length && S.tab === "upcoming") setTab("past", true);
     render();
     if (!S.sel) {
       const first = (S.tab === "upcoming" ? S.data.upcoming : S.data.past)[0];
       if (first) select(first.id);
-      else $("#side").innerHTML = '<div class="note">Нажмите на совещание, чтобы увидеть подробности и вложения.</div>';
+      else $("#side").innerHTML = SIDE_HINT;
     }
   } catch (e) {
-    $("#list").innerHTML = `<div class="empty err">Не удалось загрузить совещания: ${esc(e.message)}</div>`;
-  } finally { $("#reload").disabled = false; }
+    if (mine === load.n) $("#list").innerHTML = `<div class="empty err">Не удалось загрузить совещания: ${esc(e.message)}</div>`;
+  } finally { if (mine === load.n) $("#reload").disabled = false; }
 }
 function setTab(tab, quiet) {
   S.tab = tab;
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-  if (!quiet) render();
+  if (!quiet && projectSel.value) render();
 }
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
 $("#reload").addEventListener("click", load);

@@ -240,7 +240,14 @@ class App:
             statuses = self.statuses()
             wps = wait.result()
         rels = self.client.relations_for([w["id"] for w in wps]) if wps else []
-        return build_board(wps, rels, meta["fields"], statuses, meta["types"], self.client.base_url)
+        board = build_board(wps, rels, meta["fields"], statuses, meta["types"], self.client.base_url)
+        # Вторые концы связей из других проектов: название проекта — для значка на плитке
+        far = {r[k] for r in board["relations"] for k in ("src", "dst") if r[k]} - {w["id"] for w in wps}
+        try:
+            board["far"] = self.client.work_packages_brief(sorted(far)) if far else []
+        except OpenProjectError:
+            board["far"] = []   # без названия проекта значок подпишется названием задачи
+        return board
 
     def _patch(self, project_id: int, body: dict, changes: dict):
         if not changes:
@@ -591,7 +598,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._guard(lambda: app.person(q.get("kind", "users"), int(q["id"]), int(q["project"])))
         if url.path == "/api/meeting_attachments":
             return self._guard(lambda: app.meeting_attachments(int(q["id"])))
-        if url.path in ("/", "/board"):
+        if url.path in ("/", "/board", "/gantt"):   # /gantt — та же страница в режиме диаграммы (gantt.js)
             return self._send(200, (STATIC / "board.html").read_bytes(), "text/html; charset=utf-8")
         if url.path == "/api/board":
             return self._guard(lambda: app.board(int(q["project"])))

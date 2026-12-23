@@ -181,7 +181,7 @@ const InfoBox = (() => {
     dim: () => false,
     attrs: n => `data-go="${n.id}" role="button" tabindex="0"`,
     cls: n => n.status.closed ? " closed" : "",
-    title: n => `#${n.id} — показать на схеме` + (S.items.has(n.parent) ? `\nВнутри: ${esc(S.items.get(n.parent).subject)}` : ""),
+    title: n => `#${n.id} — показать на ${mapName}` + (S.items.has(n.parent) ? `\nВнутри: ${esc(S.items.get(n.parent).subject)}` : ""),
   };
   function drawList() {
     if (!win) return;
@@ -252,7 +252,9 @@ const InfoBox = (() => {
     win.pid = projectSel.value;
     drawList();
     win.body.scrollTop = 0;
-    moveWin($("#side").getBoundingClientRect().right + 8, level);
+    // В диаграмме Ганта список не сбоку от окна «О проекте»: мини-окно — у правого края поля, под полосой
+    if (S.gantt) moveWin($("#panel").getBoundingClientRect().left - win.el.offsetWidth - 14, $("#info").getBoundingClientRect().bottom + 6);
+    else moveWin($("#side").getBoundingClientRect().right + 8, level);
   }
   function goItem(id) {
     const it = S.items.get(id);
@@ -308,9 +310,11 @@ const InfoBox = (() => {
     $("#info").hidden = !open;
     stats = S.meta ? infoStats(items, S.meta.types || [], overdueDays) : null;
     if (!open) return void closeList();
-    const empty = !stats ? "Выберите проект вверху." : !stats.total ? "В проекте нет задач." : "";
+    const empty = !stats ? ProjectPick.hint() : !stats.total ? "В проекте нет задач." : "";
     $("#infoEmpty").hidden = !empty;
     $("#infoEmpty").textContent = empty;
+    const head = $("#info .ihead b");
+    head.textContent = GanttProj.multi() ? `О проекте · Проектов: ${GanttProj.ids().length}` : "О проекте";
     $("#infoBody").hidden = !!empty;
     if (empty) return void closeList();
     putKeep($("#infoGraph"), chartHtml(stats));

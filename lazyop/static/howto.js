@@ -105,6 +105,16 @@
         [[0, "background:var(--chip)"], [16, "background:var(--chip)"], [22, "background:#f5a836"], [96, "background:#f5a836"], [100, "background:var(--chip)"]]) +
         tile(30, 52, "Схема") + click(280, 22, 14) + cap("включите глазик", 4, 28) + cap("плитку тянут — она на месте", 36, 95) + cur([[0, ...HOME], [12, 280, 22], [20, 280, 22], [38, 74, 72], [42, 74, 72], [58, 170, 90], [70, 74, 72], [88, 74, 72], [100, ...HOME]]);
     },
+    gantt: () => {
+      const row = (y, t) => el("", 10, y, "width:76px;height:26px;border-bottom:1px solid var(--line);font-weight:700;line-height:26px;", t);
+      const bar = (x, y, w, c, frames) => el("", x, y, `width:${w}px;height:14px;border-radius:4px;background:${c};`, "", frames);
+      const move = mv([[0, 0, 0], [20, 0, 0], [40, 40, 0], [96, 40, 0], [100, 0, 0]]);
+      return row(12, "Схема") + row(38, "Разводка") + row(64, "Заказ") + el("", 92, 8, "width:0;height:86px;border-left:1px solid var(--line);", "") +
+        bar(104, 18, 62, "#257bc1") + bar(178, 44, 54, "#f5a836", move) + bar(244, 70, 44, "#257bc1") +
+        svg(`<path d="M166 25h6v26h-1"/><path class="h" d="M170 47l8 4-8 4z"/>`) +
+        el("", 196, 98, "color:var(--muted);", "+5 дней", vis(42, 95)) + cap("потяните полосу", 6, 40) + cap("сохраняется кнопкой в панели", 44, 95) +
+        cur([[0, ...HOME], [16, 196, 48], [20, 196, 48], [40, 236, 48], [70, 236, 48], [90, ...HOME], [100, ...HOME]]);
+    },
   };
   // Кусок схемы, который целиком двигается или меняет масштаб
   function world(pts) {
@@ -113,8 +123,125 @@
       `<svg class="ln" viewBox="0 0 320 150" style="overflow:visible">${arrow(112, 140, 40)}${arrow(232, 260, 40)}${arrow(112, 140, 106)}</svg></div>`;
   }
 
+  // Одна сцена для конструктора и для диаграммы: «+ добавить» → список → связь в панели
+  S.rel = () => el("sh-t", 10, 12, "width:300px;height:78px;", `<b>Связи</b> <span style="color:#4291d0">+ добавить</span>`) +
+    el("hw-menu", 96, 34, "width:150px;z-index:7;", `<div style="color:var(--muted)">жгут…</div><div>Схема жгута</div><div>Жгут · другой проект</div>`, vis(18, 48)) +
+    el("hw-btn", 118, 60, "background:#257bc1;z-index:7;", "Наследник (после)", vis(50, 68)) + el("", 22, 50, "font-size:12px;", "→ После неё начнётся «Жгут»", vis(70, 97)) +
+    click(92, 25, 14) + click(160, 92, 44) + click(170, 70, 64) + cap("нажмите «+ добавить»", 2, 16) + cap("задача из списка или поиска", 18, 48) + cap("вид связи", 50, 68) + cap("связь записана", 70, 96) +
+    cur([[0, ...HOME], [12, 92, 25], [24, 92, 25], [40, 160, 92], [48, 160, 92], [60, 170, 70], [70, 170, 70], [100, ...HOME]]);
+
   window.LazyOPhowto = {};
   for (const k in S) window.LazyOPhowto["hw-" + k] = { st: `<div class="sh-w">${S[k]()}</div>` };
+
+  // ---------- диаграмма Ганта: сцены «Инструкции» (hg-…) и разделов ⚙ (g-…) ----------
+  const BLUE = "#257bc1", ORANGE = "#f5a836", GREEN = "#3f9d5a";
+  // Строка списка и полоса напротив неё (строки по 26 px, диаграмма правее x = 92)
+  const gy = i => 12 + i * 26;
+  const grow = (i, t, frames) => el("", 10, gy(i), "width:76px;height:26px;border-bottom:1px solid var(--line);font-weight:700;line-height:26px;white-space:nowrap;", t, frames);
+  const gsplit = () => el("", 92, 8, "width:0;height:112px;border-left:1px solid var(--line);", "");
+  const gbar = (i, x, w, c = BLUE, frames, style = "") => el("", x, gy(i) + 6, `width:${w}px;height:13px;border-radius:4px;background:${c};${style}`, "", frames);
+  const glist = (...names) => names.map((n, i) => grow(i, n)).join("") + gsplit();
+  const gline = (d, x, y, a = 0, b = 100, c = "") => svg(`<path d="${d}"${c}/><path class="h" d="M${x - 4} ${y - 7}h8l-4 7z"/>`, vis(a, b));
+  const gtext = (x, y, t, a = 0, b = 100, more = "") => el("", x, y, "color:var(--muted);white-space:nowrap;" + more, t, vis(a, b));
+  const shift = (dx, a = 22, b = 42) => mv([[0, 0, 0], [a, 0, 0], [b, dx, 0], [94, dx, 0], [97, 0, 0], [100, 0, 0]]);
+  const panel = (a = 0, b = 100) => el("hw-menu", 232, 12, "width:80px;height:92px;", "", vis(a, b));
+  const chain = () => glist("Схема", "Разводка", "Заказ") + gbar(0, 102, 62) + gbar(1, 164, 54, ORANGE) + gbar(2, 236, 50) +
+    gline("M164 25Q170 25 170 31V44", 170, 44) + gline("M212 57V60Q212 65 217 65H237Q242 65 242 70V70", 242, 70);
+
+  const GS = {
+    "hg-zoom": () => {
+      const wide = [[0, "transform:scaleX(1)"], [20, "transform:scaleX(1)"], [42, "transform:scaleX(1.8)"], [62, "transform:scaleX(1.8)"], [82, "transform:scaleX(1)"], [100, "transform:scaleX(1)"]];
+      return glist("Схема", "Разводка", "Заказ") + `<div class="hw-world" style="transform-origin:104px 60px;${run(wide)}">${gbar(0, 104, 46)}${gbar(1, 150, 40, ORANGE)}${gbar(2, 192, 34)}</div>` +
+        ["Дни", "Недели", "Месяцы"].map((t, i) => el("hw-btn", 100 + i * 62, 100, "background:var(--card);color:var(--text);border:1px solid var(--line);", t)).join("") +
+        key("Ctrl + колесо", 14, 62) + cap("даты растягиваются под курсором", 10, 96) + cur([[0, ...HOME], [14, 160, 50], [88, 160, 50], [100, ...HOME]]);
+    },
+    "hg-pan": () => glist("Схема", "Разводка", "Заказ") + `<div class="hw-world" style="${run(mv([[0, 0, 0], [24, 0, 0], [48, -46, 0], [62, -46, 0], [84, 0, 0], [100, 0, 0]]))}clip-path:inset(0 0 0 0)">` +
+      gbar(0, 140, 54) + gbar(1, 194, 46, ORANGE) + gbar(2, 242, 40) + `</div>` +
+      key("Shift + колесо", 18, 52) + cap("список слева остаётся на месте", 16, 92) + cur([[0, ...HOME], [18, 200, 70], [86, 200, 70], [100, ...HOME]]),
+    "hg-rel": S.rel,
+    "hg-pct": () => glist("Схема", "Разводка", "Заказ") + ["100%", "45%", "0%"].map((t, i) => {
+        const x = 108 + i * 34, w = 96, c = [BLUE, ORANGE, BLUE][i], p = [96, 43, 0][i];
+        return el("", x, gy(i) + 5, `width:${w}px;height:15px;border-radius:4px;background:linear-gradient(90deg,${c} ${p}px,color-mix(in srgb,${c} 45%,var(--card)) ${p}px);`, "") +
+          el("", x, gy(i) + 5, `width:${w}px;text-align:center;font-size:10.5px;font-weight:700;line-height:15px;`, t, vis(24, 96));
+      }).join("") + cap("закрашено — сколько сделано", 2, 24) + cap("и число в середине", 26, 96) + cur([[0, ...HOME], [100, ...HOME]]),
+    "hg-bar": () => glist("Схема", "Разводка", "Заказ") + gbar(0, 108, 64) + gbar(2, 200, 60) +
+      gbar(1, 140, 60, ORANGE, [[0, "width:60px;transform:translate(0,0)"], [16, "width:60px;transform:translate(0,0)"], [32, "width:60px;transform:translate(30px,0)"], [54, "width:60px;transform:translate(30px,0)"], [70, "width:92px;transform:translate(30px,0)"], [94, "width:92px;transform:translate(30px,0)"], [97, "width:60px;transform:translate(0,0)"], [100, "width:60px;transform:translate(0,0)"]]) +
+      cap("за середину — обе даты", 6, 40) + cap("за край — только одна", 48, 94) + cur([[0, ...HOME], [12, 170, 45], [16, 170, 45], [32, 200, 45], [44, 200, 45], [52, 229, 45], [56, 229, 45], [70, 261, 45], [86, 261, 45], [100, ...HOME]]),
+    "hg-save": () => glist("Схема", "Разводка", "Заказ") + gbar(0, 108, 50) + gbar(2, 196, 44) +
+      el("", 128, gy(1) + 6, "width:52px;height:11px;border-radius:4px;border:1px dashed var(--muted);", "", vis(30, 70)) + gbar(1, 128, 54, ORANGE, shift(38, 12, 30)) + panel(30, 95) +
+      el("hw-btn", 240, 56, `background:${BLUE};z-index:7;`, "Сохранить", vis(32, 68)) + gtext(240, 56, "✓ записано", 70, 95, "z-index:7;") + click(266, 66, 66) +
+      cap("пунктир — где полоса была", 30, 64) + cap("только теперь — в OpenProject", 70, 95) + cur([[0, ...HOME], [8, 154, 45], [12, 154, 45], [30, 192, 45], [44, 192, 45], [62, 266, 66], [84, 266, 66], [100, ...HOME]]),
+    "hg-undo": () => glist("Схема", "Разводка", "Заказ") + gbar(0, 108, 50) + gbar(2, 208, 44) +
+      gbar(1, 160, 54, ORANGE, [[0, T(0, 0)], [14, T(0, 0)], [28, T(50, 0)], [44, T(50, 0)], [50, T(0, 0)], [68, T(0, 0)], [74, T(50, 0)], [95, T(50, 0)], [100, T(0, 0)]]) +
+      key("Ctrl+Z", 40, 64) + key("Ctrl+Y", 66, 94) + cap("отменить и повторить") + cur([[0, ...HOME], [10, 186, 45], [14, 186, 45], [28, 236, 45], [38, ...HOME], [100, ...HOME]]),
+    "hg-auto": () => glist("Фаза", "Схема", "Заказ") + gbar(0, 116, 140, GREEN) + gbar(1, 116, 60) + gbar(2, 196, 60) +
+      click(186, 25, 18) + el("hw-menu", 104, 40, "z-index:7;", "Сроки считает OpenProject", vis(20, 52)) +
+      el("hw-btn", 104, 98, `background:${BLUE};`, "Закрепить даты", vis(54, 95)) + click(150, 108, 68) + gtext(214, 101, "теперь двигается", 72, 95) +
+      cur([[0, ...HOME], [15, 186, 25], [46, 186, 25], [64, 150, 108], [88, 150, 108], [100, ...HOME]]),
+    "hg-scope": () => glist("Фаза", "Отчёт", "Макет") + gbar(0, 112, 110, GREEN) +
+      el("", 112, gy(0) + 20, "height:4px;width:110px;border:1.5px solid var(--muted);border-top:0;box-sizing:border-box;", "", vis(0, 40)) +
+      el("", 112, gy(0) + 20, "height:4px;width:150px;border:1.5px solid var(--err,#e5484d);border-top:0;box-sizing:border-box;", "", vis(42, 100)) +
+      gbar(1, 128, 66, BLUE, null, "box-shadow:0 0 0 2px var(--err,#e5484d);") + gbar(2, 110, 56, "var(--muted)", null, "opacity:.55;") +
+      cap("скобка — охват вложенных", 4, 38) + cap("красная — вышли за сроки; обводка — просрочка", 44, 74) + cap("серая — закрыта", 78, 98),
+    "hg-arrows": () => chain() + click(170, 40, 22) + el("hw-menu", 196, 90, "z-index:7;", "<div>Изменить</div><div>Удалить связь</div>", vis(26, 90)) +
+      cap("щелчок по стрелке", 6, 92) + cur([[0, ...HOME], [18, 171, 40], [40, 171, 40], [58, 224, 116], [88, 224, 116], [100, ...HOME]]),
+    "hg-projects": () => {
+      const head = (i, t, a) => el("", 10, gy(i), "width:302px;height:24px;border-radius:4px;background:var(--chip);font-weight:800;line-height:24px;text-indent:6px;", "▾ " + t, vis(a, 95));
+      return el("hw-btn", 10, 118, `background:${BLUE};`, "Включить проекты") + head(0, "Болид", 40) + grow(1, "Схема") + gbar(1, 108, 60) + head(2, "Стенд", 42) + grow(3, "Монтаж") +
+        gbar(3, 176, 56, ORANGE, vis(44, 95)) +
+        el("hw-menu", 10, 36, "width:120px;z-index:8;", `<div>☑ Болид</div><div>☑ Стенд</div><div style="font-weight:700">Применить</div>`, vis(14, 38)) +
+        click(56, 128, 10) + click(46, 62, 22) + click(46, 86, 34) + gtext(150, 122, "задачи двух проектов", 46, 95) +
+        cur([[0, ...HOME], [8, 56, 128], [14, 56, 128], [20, 46, 62], [26, 46, 62], [32, 46, 86], [38, 46, 86], [56, ...HOME], [100, ...HOME]]);
+    },
+    "hg-info": () => {
+      const hide = [[0, "opacity:1"], [56, "opacity:1"], [58, "opacity:0"], [95, "opacity:0"], [97, "opacity:1"], [100, "opacity:1"]];
+      return el("", 8, 6, `width:20px;height:20px;border-radius:50%;background:${ORANGE};color:#2b1a00;font:800 13px/20px sans-serif;text-align:center;`, "!") +
+        el("hw-menu", 36, 4, "width:276px;height:34px;", "", vis(20, 95)) + gtext(46, 14, "Всего 8 · Задача 6 · Веха 2", 22, 95, "z-index:7;") +
+        gtext(262, 14, "👁", 30, 95, "z-index:7;") + click(18, 16, 16) + click(270, 20, 52) +
+        el("", 10, 48, "width:76px;font-weight:700;", "Схема") + gbar(2, 110, 70, BLUE, null, "") + el("", 10, 92, "width:76px;font-weight:700;", "Веха", hide) +
+        el("", 196, 92, `width:13px;height:13px;background:${ORANGE};rotate:45deg;`, "", hide) + gsplit() +
+        cap("глазик убирает тип из списка и диаграммы", 36, 95) + cur([[0, ...HOME], [13, 18, 16], [28, 18, 16], [48, 270, 20], [70, 270, 20], [90, ...HOME], [100, ...HOME]]);
+    },
+    "hg-multi": () => {
+      const on = a => [[0, "outline:2px solid transparent"], [a, "outline:2px solid transparent"], [a + 1, `outline:2px solid ${ORANGE}`], [94, `outline:2px solid ${ORANGE}`], [97, "outline:2px solid transparent"], [100, "outline:2px solid transparent"]];
+      return glist("Схема", "Разводка", "Заказ") + gbar(0, 110, 50, BLUE, on(16)) + gbar(1, 150, 54, BLUE, on(34)) + gbar(2, 196, 44) + panel(42, 94) +
+        gtext(240, 22, "Выбрано: 2", 42, 94, "z-index:7;color:var(--text);font-weight:700;") + gtext(240, 46, "Статус ▾", 46, 94, "z-index:7;") + gtext(240, 66, "Сроки ▾", 46, 94, "z-index:7;") +
+        key("Ctrl", 8, 52, 100, 100) + click(134, 25, 15) + click(176, 51, 33) + cap("меняете сразу у всех", 48, 94) +
+        cur([[0, ...HOME], [13, 134, 25], [22, 134, 25], [31, 176, 51], [44, 176, 51], [64, ...HOME], [100, ...HOME]]);
+    },
+    "hg-menu": () => glist("Схема", "Разводка", "Заказ") + gbar(0, 110, 54) + gbar(1, 164, 54, ORANGE) +
+      click(200, 90, 18) + menu(204, 58, ["Создать задачу", "Создать фазу", "Создать веху"], 22, 56, 0, 44) + gbar(2, 200, 40, ORANGE, vis(58, 94), "border:1px dashed var(--text);box-sizing:border-box;") +
+      cap("правая кнопка по пустому месту", 6, 54) + cap("черновик — в OpenProject по кнопке «Создать»", 60, 94) + cur([[0, ...HOME], [15, 200, 90], [28, 200, 90], [44, 240, 70], [54, 240, 70], [70, ...HOME], [100, ...HOME]]),
+    "hg-ro": () => glist("Схема", "Разводка", "Заказ") + gbar(0, 108, 60) + gbar(1, 160, 60, ORANGE) + gbar(2, 214, 46) +
+      el("hw-tgl", 262, 112, "", "") + el("", 266, 116, "width:16px;height:16px;border-radius:50%;background:var(--muted);", "", [[0, T(0, 0)], [20, T(0, 0)], [26, T(24, 0)], [94, T(24, 0)], [100, T(0, 0)]]) +
+      click(286, 124, 20) + cap("включите глазик", 4, 30) + cap("полосу тянут — она на месте", 38, 94) + cur([[0, ...HOME], [16, 286, 124], [24, 286, 124], [42, 186, 45], [48, 186, 45], [62, 236, 70], [78, 186, 45], [90, 186, 45], [100, ...HOME]]),
+  };
+  for (const k in GS) window.LazyOPhowto[k] = { st: `<div class="sh-w">${GS[k]()}</div>` };
+
+  // Разделы настроек диаграммы
+  const gs = (key, st, text, eff) => { window.LazyOPhowto[key] = { st: `<div class="sh-w">${st}</div>`, text, eff }; };
+  const cb = (t, a, b) => `<div class="sh-cb" style="left:10px;top:131px"><span class="bx"><i style="${run(vis(a, b))}">✓</i></span>${t}</div>`;
+  gs("g-view", glist("Схема", "Разводка", "Заказ") + gbar(0, 140, 56) + gbar(1, 176, 60, ORANGE) + gbar(2, 208, 40) +
+    gtext(108, 19, "01.10", 30, 94) + gtext(202, 19, "09.10 Схема", 30, 94) + gtext(142, 45, "08.10", 30, 94) + gtext(242, 45, "19.10", 30, 94) +
+    cb("даты у полос", 28, 94) + click(18, 138, 25) + cur([[0, ...HOME], [20, 18, 138], [34, 18, 138], [56, ...HOME], [100, ...HOME]]),
+    "Что подписано у полос и в списке слева, писать ли % в середине полосы и подсвечены ли суббота с воскресеньем. Двойной щелчок по границе списка подгоняет его под названия.",
+    "Только вид диаграммы. «% завершения» и шаг колеса — те же, что в конструкторе; число на полосе — только здесь.");
+  gs("g-parents", glist("Фаза", "Схема", "Заказ") + gbar(0, 112, 150, GREEN) + gbar(1, 112, 70) + gbar(2, 190, 72) +
+    el("", 112, gy(0) + 20, "height:4px;width:150px;border:1.5px solid var(--muted);border-top:0;box-sizing:border-box;", "", vis(26, 94)) +
+    cb("скобка охвата", 24, 94) + click(18, 138, 21) + cur([[0, ...HOME], [17, 18, 138], [30, 18, 138], [52, ...HOME], [100, ...HOME]]),
+    "Скобка под полосой показывает, какие дни занимают вложенные задачи. Автоматический % считает процент родителя по ним.",
+    "Скобка меняет только вид. Автоматический % записывается в OpenProject вместе с вашей правкой подзадачи.");
+  gs("g-links", glist("Схема", "Разводка", "Заказ") + gbar(0, 102, 62) + gbar(1, 164, 54, ORANGE) + gbar(2, 236, 50) +
+    gline("M164 25Q170 25 170 31V44", 170, 44, 0, 40) + gline("M212 57V60Q212 65 217 65H237Q242 65 242 70V70", 242, 70, 0, 40) +
+    gline("M164 25Q170 25 170 31V44", 170, 44, 70, 100) + gline("M212 57V60Q212 65 217 65H237Q242 65 242 70V70", 242, 70, 70, 100) +
+    cb("показывать связи", 0, 36) + cb("показывать связи", 68, 100) + click(18, 138, 36) + click(18, 138, 66) + cur([[0, ...HOME], [32, 18, 138], [72, 18, 138], [92, ...HOME], [100, ...HOME]]),
+    "Стрелки «сначала → потом» между полосами.", "Связи в OpenProject остаются, меняется только вид. Добавить связь — в панели задачи: «Связи» → «+ добавить».");
+  gs("g-open", gsplit() + ["Схема", "Разводка", "Заказ"].map((n, i) => grow(i, n)).join("") +
+    `<div class="hw-world" style="transform-origin:96px 60px;${run([[0, "transform:scaleX(1)"], [40, "transform:scaleX(1)"], [50, "transform:scaleX(.55)"], [92, "transform:scaleX(.55)"], [96, "transform:scaleX(1)"], [100, "transform:scaleX(1)"]])}">` +
+    gbar(0, 130, 90) + gbar(1, 224, 80, ORANGE) + gbar(2, 310, 80) + `</div>` + el("", 188, 8, "width:2px;height:92px;background:#f5a836;", "", vis(0, 42)) +
+    cap("«сегодня»", 2, 42) + cap("вся диаграмма", 50, 92),
+    "Что видно, когда открываете раздел или другой проект: участок вокруг сегодняшнего дня или все задачи сразу.", "Только начальный вид; масштаб потом меняется как обычно.");
+
   // Раздел настроек «Подписи связей»
   const purple = "stroke:#a374db;stroke-dasharray:5 4;", lock = (x, y) => `<svg viewBox="0 0 20 20" style="left:${x}px;top:${y}px;width:20px;height:20px;z-index:4"><circle cx="10" cy="10" r="9" style="fill:var(--card);stroke:#a374db;stroke-width:1.5"/><rect x="6.5" y="9" width="7" height="5" rx="1" fill="#a374db"/><path d="M8 9V7.5a2 2 0 0 1 4 0V9" fill="none" stroke="#a374db" stroke-width="1.4"/></svg>`;
   const tip = (x, y, text, c, a, b) => el("hw-key", x, y, `border:1px solid ${c};`, text, vis(a, b));

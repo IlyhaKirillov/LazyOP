@@ -77,12 +77,12 @@
   .s0 path.tr-anim { animation-name: tr0-arrow; stroke-dasharray: 160; }
 
   /* 1 — проект */
-  @keyframes tr1-cur { 0% { transform: translate(60px,200px); } 22% { transform: translate(300px,30px); } 30% { transform: translate(300px,30px); }
-    45% { transform: translate(300px,86px); } 55%,100% { transform: translate(300px,86px); } }
-  @keyframes tr1-click { 0%,27% { opacity: 0; transform: translate(305px,35px) scale(.4); } 30% { opacity: 1; } 36%,100% { opacity: 0; transform: translate(305px,35px) scale(1.4); } }
-  @keyframes tr1-click2 { 0%,50% { opacity: 0; transform: translate(305px,91px) scale(.4); } 53% { opacity: 1; } 60%,100% { opacity: 0; transform: translate(305px,91px) scale(1.4); } }
+  @keyframes tr1-cur { 0% { transform: translate(60px,200px); } 22% { transform: translate(420px,30px); } 30% { transform: translate(420px,30px); }
+    45% { transform: translate(420px,86px); } 55%,100% { transform: translate(420px,86px); } }
+  @keyframes tr1-click { 0%,27% { opacity: 0; transform: translate(425px,35px) scale(.4); } 30% { opacity: 1; } 36%,100% { opacity: 0; transform: translate(425px,35px) scale(1.4); } }
+  @keyframes tr1-click2 { 0%,50% { opacity: 0; transform: translate(425px,91px) scale(.4); } 53% { opacity: 1; } 60%,100% { opacity: 0; transform: translate(425px,91px) scale(1.4); } }
   @keyframes tr1-dd { 0%,29% { opacity: 0; transform: translateY(-6px); } 33%,53% { opacity: 1; transform: none; } 57%,100% { opacity: 0; } }
-  @keyframes tr1-hl { 0%,42% { background: transparent; } 45%,100% { background: color-mix(in srgb, var(--accent) 25%, transparent); } }
+  @keyframes tr1-hl { 0%,42% { background: transparent; color: inherit; } 45%,100% { background: #f5a836; color: #13233a; } }
   @keyframes tr1-name { 0%,55% { opacity: 0; } 58%,100% { opacity: 1; } }
   @keyframes tr1-board { 0%,58% { opacity: 0; transform: translateY(10px); } 70%,95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
   .s1 .tr-cur { animation-name: tr1-cur; } .s1 .c1 { animation-name: tr1-click; } .s1 .c2 { animation-name: tr1-click2; }
@@ -159,6 +159,11 @@
   .s4 .tr-click.c2 { animation-name: tr4-k2; } @keyframes tr4-k2 { 0%,49% { opacity: 0; transform: translate(422px,142px) scale(.4); } 51% { opacity: 1; } 57%,100% { opacity: 0; transform: translate(422px,142px) scale(1.4); } }
 
   /* 5 — связи */
+  .tr-stage:has(.s14) { --D: 9s; }
+  .s14 .lst { animation-name: tr14-lst; } .s14 .knd { animation-name: tr14-knd; } .s14 .row, .s14 .prt { animation-name: tr14-end; }
+  @keyframes tr14-lst { 0%, 10% { opacity: 0; } 14%, 42% { opacity: 1; } 46%, 100% { opacity: 0; } }
+  @keyframes tr14-knd { 0%, 44% { opacity: 0; } 48%, 68% { opacity: 1; } 72%, 100% { opacity: 0; } }
+  @keyframes tr14-end { 0%, 72% { opacity: 0; } 76%, 97% { opacity: 1; } 100% { opacity: 0; } }
   .tr-stage:has(.s5) { --D: 11s; }
   @keyframes tr5-cur { 0% { transform: translate(120px,220px); } 9% { transform: translate(150px,60px); } 14%,17% { transform: translate(184px,86px); }
     35%,56% { transform: translate(330px,150px); } 67%,100% { transform: translate(434px,226px); } }
@@ -231,6 +236,22 @@
   .s11 .win { animation-name: tr11-win; } .s11 .list { animation-name: tr11-list; } .s11 .off { animation-name: tr11-off; }
   .s11 .slash { animation-name: tr11-slash; } .s11 .gone { animation-name: tr11-gone; overflow: hidden; line-height: 20px; }
 
+  /* 7б — диаграмма Ганта: список разделов → полосы → перенос → «Сохранить» */
+  .tr-stage:has(.s12) { --D: 11s; }
+  @keyframes tr12-cur { 0% { transform: translate(300px,230px); } 10%,16% { transform: translate(96px,62px); } 34%,40% { transform: translate(330px,122px); }
+    56%,62% { transform: translate(402px,122px); } 74%,82% { transform: translate(500px,206px); } 94%,100% { transform: translate(300px,230px); } }
+  @keyframes tr12-k1 { 0%,12% { opacity: 0; transform: translate(98px,64px) scale(.4); } 14% { opacity: 1; } 20%,100% { opacity: 0; transform: translate(98px,64px) scale(1.4); } }
+  @keyframes tr12-k2 { 0%,76% { opacity: 0; transform: translate(502px,208px) scale(.4); } 78% { opacity: 1; } 84%,100% { opacity: 0; transform: translate(502px,208px) scale(1.4); } }
+  @keyframes tr12-menu { 0%,15% { opacity: 1; } 19%,96% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes tr12-body { 0%,17% { opacity: 0; } 23%,96% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes tr12-mv { 0%,39% { transform: none; } 58%,96% { transform: translateX(72px); } 100% { transform: none; } }
+  @keyframes tr12-ghost { 0%,40% { opacity: 0; } 46%,79% { opacity: 1; } 82%,100% { opacity: 0; } }
+  @keyframes tr12-save { 0%,58% { opacity: 0; } 63%,79% { opacity: 1; } 82%,100% { opacity: 0; } }
+  @keyframes tr12-done { 0%,80% { opacity: 0; } 85%,96% { opacity: 1; } 100% { opacity: 0; } }
+  .s12 .tr-cur { animation-name: tr12-cur; } .s12 .c1 { animation-name: tr12-k1; } .s12 .c2 { animation-name: tr12-k2; }
+  .s12 .menu { animation-name: tr12-menu; } .s12 .body { animation-name: tr12-body; } .s12 .mv { animation-name: tr12-mv; }
+  .s12 .ghost { animation-name: tr12-ghost; } .s12 .save { animation-name: tr12-save; } .s12 .done { animation-name: tr12-done; }
+
   /* 8 — настройки */
   @keyframes tr8-cur { 0% { transform: translate(200px,200px); } 22%,100% { transform: translate(570px,20px); } }
   @keyframes tr8-k { 0%,20% { opacity: 0; transform: translate(573px,22px) scale(.4); } 23% { opacity: 1; } 30%,100% { opacity: 0; transform: translate(573px,22px) scale(1.4); } }
@@ -262,19 +283,19 @@
     {
       title: "Выбор проекта",
       stage: `<div class="s1">
-        <div class="tr-a" style="left:0;top:0;right:0;height:46px;background:var(--header);color:var(--header-text);display:flex;align-items:center;gap:10px;padding:0 14px;font-size:12px">
-          <b>LazyOP</b><span style="opacity:.8">Конструктор работ</span>
-          <span class="tr-a" style="left:230px;top:10px;width:180px;height:26px;border-radius:6px;background:var(--field);color:var(--text);padding:5px 9px;font-size:11.5px">
-            <span class="tr-anim nm" style="position:absolute;left:9px;top:5px">Electrics &amp; Electronics</span>
-            <span style="position:absolute;right:8px;top:5px">▾</span></span></div>
-        <div class="tr-menu tr-anim dd" style="left:230px;top:40px;width:180px">
-          <div style="color:var(--muted);font-size:10px">BRT-9D SC</div><div>Chassis</div><div class="tr-anim hl">Electrics &amp; Electronics</div><div>Mechatronics</div></div>
+        <div class="tr-a" style="left:0;top:0;right:0;height:46px;background:var(--header);color:var(--header-text);display:flex;align-items:center;padding:0 12px;font-size:12px">
+          <b>LazyOP</b>
+          <span class="tr-a" style="left:76px;top:9px;width:150px;height:28px;box-sizing:border-box;border-radius:8px;background:rgba(255,255,255,.14);padding:2px 7px 2px 2px;display:flex;align-items:center;gap:5px;font-size:11px"><span style="display:flex;align-items:center;flex:1;height:24px;padding:0 8px;border-radius:6px;background:#f5a836;color:#13233a;font-weight:600;white-space:nowrap">Конструктор работ</span><span style="margin-left:auto;font-size:10px">▾</span></span>
+          <span class="tr-a" style="left:234px;top:9px;width:110px;height:28px;box-sizing:border-box;border-radius:8px;background:rgba(255,255,255,.14);padding:2px 7px 2px 2px;display:flex;align-items:center;gap:5px;font-size:11px"><span style="display:flex;align-items:center;flex:1;height:24px;padding:0 8px;border-radius:6px;background:#f5a836;color:#13233a;font-weight:600;white-space:nowrap">BRT-9D SC</span><span style="margin-left:auto;font-size:10px">▾</span></span>
+          <span class="tr-a" style="left:352px;top:9px;width:190px;height:28px;box-sizing:border-box;border-radius:8px;background:rgba(255,255,255,.14);padding:2px 7px 2px 2px;display:flex;align-items:center;gap:5px;font-size:11px"><span style="position:relative;flex:1;height:24px"><span class="tr-anim nm" style="position:absolute;inset:0;display:flex;align-items:center;flex:1;height:24px;padding:0 8px;border-radius:6px;background:#f5a836;color:#13233a;font-weight:600;white-space:nowrap">Electrics &amp; Electronics</span></span><span style="margin-left:auto;font-size:10px">▾</span></span></div>
+        <div class="tr-menu tr-anim dd" style="left:352px;top:40px;width:190px;background:var(--header);color:var(--header-text);border-color:rgba(255,255,255,.22)">
+          <div>BRT-9D SC (сам проект)</div><div>Chassis</div><div class="tr-anim hl">Electrics &amp; Electronics</div><div>Mechatronics</div></div>
         <div class="tr-anim bd">
           <div class="tr-frame" style="left:30px;top:96px;width:250px;height:140px"><div class="tr-ft">Плата BMS<small>ФАЗА</small></div></div>
           ${tile(48, 128, "Схема", "10.01 – 15.01")} ${tile(320, 110, "Заказ компонентов", "16.01 – 28.01")}</div>
         <div class="tr-click c1"></div><div class="tr-click c2"></div>${CUR}
       </div>`,
-      text: `<p>Проект выбирается вверху, в списке рядом с поиском. Подпроекты сгруппированы под своим родителем. LazyOP запомнит выбор и в следующий раз откроет тот же проект.</p>
+      text: `<p>Разделы («Конструктор работ», «Диаграмма Ганта», «Совещания») — в первом списке шапки. Открывается LazyOP с конструктора. Проект выбирается двумя следующими: сначала главный проект, потом подпроект в нём (первым пунктом — сам главный проект). LazyOP запомнит выбор и в следующий раз откроет то же самое.</p>
         <p>Поиск <kbd>Ctrl</kbd>+<kbd>F</kbd> ищет задачу или фазу по названию или номеру во всём OpenProject.</p>`,
     },
     {
@@ -397,6 +418,22 @@
         <p>Там же переключатель <b>«порт ↔ стрелка»</b>: в режиме порта вместо линии на плитках появляются значки <b>↗</b> и <b>↙</b>, и схема не путается. <kbd>Ctrl</kbd>+щелчок по стрелкам и значкам выделяет несколько — вид переключится у всех сразу.</p>`,
     },
     {
+      title: "Связь из панели справа",
+      stage: `<div class="s14">
+        ${tile(24, 60, "Заказ плат", "16.01 – 24.01")}
+        <div class="tr-a tr-anim prt" style="left:92px;top:112px;background:#F5A836;color:#2b1a00;font-size:10px;font-weight:700;line-height:17px;border-radius:9px;padding:0 7px">↗ Маркетинг</div>
+        <div class="tr-panel pn" style="opacity:1;transform:none"><h5>Заказ плат</h5><div class="lbl">Связи <b style="color:var(--accent)">+ добавить</b></div>
+          <div class="tr-anim row" style="font-size:11px;margin-top:6px">→ После неё начнётся «Стикеры» <span style="color:var(--muted)">(Маркетинг)</span></div></div>
+        <div class="tr-menu tr-anim lst" style="left:196px;top:70px;width:186px;padding:7px;font-size:11.5px"><div class="tr-box" style="margin-bottom:4px">стикеры</div>
+          <small style="color:var(--muted)">В других проектах</small><div style="background:var(--chip)"><b>Стикеры</b><br><small>#3104 · Маркетинг</small></div></div>
+        <div class="tr-menu tr-anim knd" style="left:196px;top:70px;width:186px;padding:7px;font-size:11.5px"><b>Какая связь?</b>
+          <div style="background:color-mix(in srgb,var(--accent) 22%,transparent);margin-top:4px">● Наследник (после)</div><div>○ Блокирует</div><div>○ Связан с</div></div>
+        <div class="tr-cap">«+ добавить» → задача из списка или поиска → вид связи</div>
+      </div>`,
+      text: `<p>В панели задачи или фазы, у раздела <b>«Связи»</b>, нажмите <b>«+ добавить»</b>. Вторую задачу выберите из списка или найдите по названию или номеру — в том числе <b>в другом проекте</b>. Потом выберите вид связи. ✎ меняет его, × удаляет связь.</p>
+        <p>Связь с задачей другого проекта видна на плитке значком с названием проекта; двойной щелчок по нему открывает тот проект. На диаграмме Ганта добавлять связи можно так же.</p>`,
+    },
+    {
       title: "Плитки и схема",
       stage: `<div class="s6"><div class="tr-a tr-anim zm" style="left:0;top:0;width:560px;height:260px">
           <div class="tr-frame tr-anim grow" style="left:30px;top:30px"><div class="tr-ft">Плата BMS<small>ФАЗА</small></div></div>
@@ -455,6 +492,32 @@
         <p><b>Глазик</b> у типа убирает этот тип из списка слева, схема не меняется. Окно остаётся открытым и в других проектах; закрыли — список снова полный.</p>`,
     },
     {
+      title: "Диаграмма Ганта",
+      stage: (() => {
+        const names = ["Плата BMS", "Схема", "Разводка", "Заказ"], y = i => 62 + i * 32;
+        const bar = (x, i, w, c, cls = "") => `<div class="tr-a ${cls ? "tr-anim " + cls : ""}" style="left:${x}px;top:${y(i) + 8}px;width:${w}px;height:16px;border-radius:5px;background:${c}"></div>`;
+        return `<div class="s12">
+        <div class="tr-a tr-anim body" style="left:0;top:0;right:0;bottom:0;font-size:11.5px">
+          <div class="tr-a" style="left:0;top:36px;right:0;height:1px;background:var(--line)"></div>
+          <div class="tr-a" style="left:176px;top:36px;bottom:0;width:1px;background:var(--line)"></div>
+          ${["Янв 05", "12", "19", "26"].map((t, i) => `<div class="tr-a" style="left:${190 + i * 100}px;top:42px;color:var(--muted)">${t}</div>`).join("")}
+          ${names.map((n, i) => `<div class="tr-a" style="left:${i ? 26 : 12}px;top:${y(i)}px;line-height:32px;${i ? "" : "font-weight:700"}">${n}</div>`).join("")}
+          ${bar(196, 0, 290, "#3f9d5a")}${bar(196, 1, 90, "var(--brt-blue-mid)")}
+          <div class="tr-a tr-anim ghost" style="left:290px;top:${y(2) + 8}px;width:92px;height:14px;border:1px dashed var(--muted);border-radius:5px"></div>
+          ${bar(290, 2, 92, "var(--brt-orange)", "mv")}${bar(486, 3, 60, "var(--brt-blue-mid)")}
+          <svg class="tr-a" style="left:0;top:0;width:100%;height:100%;fill:none;stroke:var(--brt-blue-light);stroke-width:1.6" viewBox="0 0 600 250"><path d="M286 ${y(1) + 16}H290Q296 ${y(1) + 16} 296 ${y(1) + 22}V${y(2) + 8}"/></svg>
+          <div class="tr-a tr-anim save" style="left:452px;top:196px"><span class="tr-btnm">Сохранить в OpenProject</span></div>
+          <div class="tr-a tr-anim done" style="left:464px;top:200px;color:var(--ok);font-weight:700">✓ Сохранено</div></div>
+        <div class="tr-a" style="left:8px;top:7px"><span class="tr-box">Диаграмма Ганта ▾</span></div>
+        <div class="tr-menu tr-anim menu" style="left:8px;top:32px;width:180px;font-size:11.5px">
+          <div>Конструктор работ</div><div style="background:var(--chip)">Диаграмма Ганта</div><div>Совещания</div></div>
+        <div class="tr-click c1"></div><div class="tr-click c2"></div>${CUR}
+      </div>`;
+      })(),
+      text: `<p><b>Диаграмма Ганта</b> — второй раздел в первом списке шапки: слева задачи, напротив каждой — полоса сроков по календарю, стрелки — «начнётся после».</p>
+        <p>Полосу можно двигать и тянуть за края; в OpenProject новые даты уйдут после «Сохранить в OpenProject». Кнопка «Включить проекты» показывает на одном поле несколько проектов в том же порядке, что в списке. На полосе — % завершения: закраской и числом. Прокрутка — колесом, вбок — <kbd>Shift</kbd>+колесо или перетаскивание пустого места. У раздела свои настройки и инструкция в ⚙.</p>`,
+    },
+    {
       title: "Настройки и режим просмотра",
       stage: `<div class="s8">
         <div class="tr-a" style="left:0;top:0;right:0;height:44px;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:11px">
@@ -470,7 +533,7 @@
           <div class="tr-anim row r5" style="color:var(--brt-orange);font-weight:700">Показать приветствие ещё раз</div></div>
         <div class="tr-click"></div>${CUR}
       </div>`,
-      text: `<p>Шестерёнка <b>⚙</b> справа от переключателя с карандашом открывает настройки: версия, «Что нового» и «Проверить обновления», показ % завершения и шаг колеса, направление автоматической раскладки, инструкция со всеми клавишами — и кнопка <b>«Показать приветствие»</b>, чтобы вернуться к этому гайду.</p>
+      text: `<p>Шестерёнка <b>⚙</b> справа от переключателя с карандашом открывает настройки: версия, «Что нового» и «Проверить обновления», показ % завершения и шаг колеса, направление автоматической раскладки, инструкция со всеми клавишами — и кнопка <b>«Показать приветствие»</b>, чтобы вернуться к этому гайду. У Диаграммы Ганта настройки и инструкция свои.</p>
         <p><b>Режим просмотра</b> (переключатель «карандаш — глазик») — когда нужно только посмотреть: ничего не двигается и ничего не меняется в OpenProject.</p>`,
     },
   ];
@@ -530,7 +593,7 @@
   // (у тех, кто обновился, уже есть сохранённые настройки — им покажется «Что нового»).
   function isNewUser() {
     if (localStorage.getItem(DONE)) return false;
-    return !Object.keys(localStorage).some(k => k.startsWith("lazyop.") && !k.startsWith("lazyop.cache.") && !["lazyop.theme", "lazyop.seenVersion", "lazyop.project"].includes(k));
+    return !Object.keys(localStorage).some(k => k.startsWith("lazyop.") && !k.startsWith("lazyop.cache.") && !k.startsWith("lazyop.sub.") && !["lazyop.theme", "lazyop.seenVersion", "lazyop.project", "lazyop.main"].includes(k));
   }
 
   window.LazyOPtour = { open, isNewUser, steps: STEPS.length };

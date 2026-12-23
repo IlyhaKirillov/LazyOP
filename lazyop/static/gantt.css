@@ -1,0 +1,147 @@
+/* Диаграмма Ганта (/gantt): страница конструктора с классом body.gantt, см. gantt.js */
+.gzoom { display: flex; align-items: center; gap: 6px; }
+.gzoom button { padding: 3px 9px; font-size: 13px; }
+.gseg { display: flex; }
+.gseg button { border-radius: 0; margin-left: -1px; }
+.gseg button:first-child { border-radius: 7px 0 0 7px; margin-left: 0; }
+.gseg button:last-child { border-radius: 0 7px 7px 0; }
+.gseg button[aria-pressed="true"] { background: var(--brt-orange); border-color: var(--brt-orange); color: #2b1a00; font-weight: 600; position: relative; }
+
+body.gantt #resetOrder, body.gantt #wrap, body.gantt .zoomfloat, body.gantt #side { display: none; }
+body.gantt .work { grid-template-columns: minmax(0, 1fr) 5px var(--rw, 360px); }
+
+/* «О проекте» — полосой во всю ширину: график, просрочка и типы в ряд */
+body.gantt #info { display: flex; align-items: flex-start; gap: 22px; max-height: 42vh; flex: none; background: var(--card); padding: 8px 14px 10px; }
+body.gantt #info[hidden], body.gantt #info [hidden] { display: none; }
+body.gantt #info .ihead { flex: none; flex-direction: column; align-items: flex-start; margin: 0; }
+body.gantt #info .ihead b { flex: none; }
+body.gantt #infoBody { flex: 1; display: flex; align-items: flex-start; gap: 22px; min-width: 0; }
+body.gantt #infoGraph { flex: 0 1 300px; min-width: 200px; }
+body.gantt #info .iover { flex: none; flex-direction: column; align-items: flex-start; margin: 4px 0; }
+body.gantt #info .icap { display: none; }
+body.gantt #infoTypes { flex: 1 1 300px; min-width: 0; max-width: 520px; }
+
+/* Полос прокрутки нет (просьба пользователя): колесо, Shift+колесо, тачпад и перетаскивание пустого места */
+#gscroll::-webkit-scrollbar { display: none; }
+#gscroll { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; background: var(--card); --gline: color-mix(in srgb, var(--line) 65%, transparent);
+  --gwe: color-mix(in srgb, var(--muted) 11%, transparent); }
+#ginner { display: flex; flex-direction: column; width: max-content; min-width: 100%; min-height: 100%; }
+#gtop { display: flex; position: sticky; top: 0; z-index: 8; height: 48px; flex: none; background: var(--card); border-bottom: 1px solid var(--line); }
+#gcorner { position: sticky; left: 0; z-index: 2; flex: none; width: var(--lw, 260px); display: flex; align-items: flex-end; padding: 0 10px 6px;
+  background: var(--card); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.gsplit { position: sticky; left: var(--lw, 260px); z-index: 2; flex: none; width: 5px; background: var(--line); }
+#ghead { position: relative; flex: none; overflow: clip; font-size: 12px; }
+.glevel { position: absolute; left: 0; right: 0; }
+.gcell { position: absolute; top: 0; bottom: 0; overflow: clip; white-space: nowrap; text-align: center; border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--gline); color: var(--muted); }
+.gcell.we { background: var(--gwe); }
+.gcell.stick { text-align: left; color: var(--text); font-weight: 600; }
+.gcell.stick span { position: sticky; left: calc(var(--lw, 260px) + 5px); display: inline-block; padding: 0 6px; }
+#gmain { display: flex; flex: 1; }
+body.gantt #gmain > #tree { position: sticky; left: 0; z-index: 7; flex: none; width: var(--lw, 260px); min-height: 0; overflow: visible; padding: 0; }
+body.gantt #gmain > .split { position: sticky; left: var(--lw, 260px); z-index: 7; flex: none; width: 5px; }
+body.gantt #tree .trow { height: 30px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent); }
+body.gantt #tree .trow .bar { align-self: center; height: 20px; }
+body.gantt #tree .trow .t { min-width: 0; }
+body.gantt #tree .trow:hover, body.gantt #tree .trow.hv { background: var(--chip); }
+body.gantt #tree .trow.sel { background: var(--tag); }
+body.gantt #tree .empty { padding: 20px 10px; }
+
+#gbody { position: relative; flex: none; overflow: clip; cursor: grab; font-size: 12px; user-select: none; }
+#gbg, #gmonths, #gsel { position: absolute; inset: 0; pointer-events: none; }
+#gmonths i { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--muted) 38%, transparent); }
+#gsel i, #ghover { position: absolute; left: 0; right: 0; height: 29px; }
+#gsel i { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+#ghover { background: color-mix(in srgb, var(--muted) 13%, transparent); pointer-events: none; }
+#gtoday { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--err); pointer-events: none; opacity: .85; }
+#glinks { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 2; }
+#glinks .ln { fill: none; stroke: var(--brt-blue-light); stroke-width: 1.4; opacity: .8; }
+#glinks .ln.hl { stroke: var(--brt-orange); stroke-width: 2.4; opacity: 1; }
+#glinks .mk { fill: var(--brt-blue-light); }
+#glinks .mk.hl { fill: var(--brt-orange); }
+#glinks .hit { fill: none; stroke: transparent; stroke-width: 9; pointer-events: stroke; cursor: pointer; }
+
+/* Полоса задачи. .gb не создаёт своего слоя: стрелки (z 2) идут над подписями, но под полосами (z 3) */
+.gb { position: absolute; height: 30px; pointer-events: none; }
+.gs { position: absolute; left: 0; right: 0; top: 9px; height: 14px; border-radius: 4px; background: var(--tc); pointer-events: auto; cursor: pointer;
+  overflow: hidden; z-index: 3; box-sizing: border-box; }
+.gb.g-pct .gs { background: color-mix(in srgb, var(--tc) 45%, var(--card)); box-shadow: inset 0 0 0 1px var(--tc); }
+.gf { position: absolute; left: 0; top: 0; bottom: 0; background: var(--tc); }
+/* Число в середине: нижний слой — по незакрашенной части, верхний (on) виден только на закрашенной */
+.gn { position: absolute; inset: 0; text-align: center; font-size: 10.5px; font-weight: 700; line-height: 14px; color: var(--text); pointer-events: none; }
+.gb.g-diamond .gs { top: 9px; height: 14px; border-radius: 2px; transform: rotate(45deg) scale(.82); }
+.gb.g-start .gs { border-radius: 4px 0 0 4px; background: linear-gradient(90deg, var(--tc) 25%, transparent); box-shadow: none; }
+.gb.g-due .gs { border-radius: 0 4px 4px 0; background: linear-gradient(270deg, var(--tc) 25%, transparent); box-shadow: none; }
+.gb.g-start .gf, .gb.g-due .gf { display: none; }
+.gb.g-over .gs { box-shadow: 0 0 0 2px var(--err); }
+.gb.g-closed .gs, .gb.g-future .gs { opacity: .55; }
+.gb.g-closed .glab-l, .gb.g-closed .glab-r, .gb.g-future .glab-l, .gb.g-future .glab-r { opacity: .65; }
+.gb.g-sel .gs { outline: 2px solid var(--brt-orange); outline-offset: 2px; }
+.gb.g-draft .gs { border: 1px dashed var(--brt-orange); }
+.gb.g-pend .gs { outline: 2px dashed var(--brt-orange); outline-offset: 2px; }
+.gold { position: absolute; top: 9px; height: 14px; border-radius: 4px; background: var(--tc); opacity: .22; }
+.gold.g-diamond { transform: rotate(45deg) scale(.82); }
+/* скобка охвата вложенных: тонкая черта с уголками над полосой */
+.gscope { position: absolute; top: 2px; height: 6px; box-sizing: border-box; border: 2px solid var(--text); border-bottom: 0; opacity: .7; z-index: 3; }
+.gscope.out { border-color: var(--err); opacity: 1; }
+.glab-l, .glab-r { position: absolute; top: 7px; z-index: 3; line-height: 17px; white-space: nowrap; color: var(--text);
+  text-shadow: 0 0 2px var(--card), 0 0 2px var(--card), 0 0 3px var(--card); }
+.glab-l { right: calc(100% + 8px); color: var(--muted); }
+.glab-r { left: calc(100% + 8px); }
+.glab-r b { font-weight: 600; color: var(--muted); }
+.glab-r em { font-style: normal; color: var(--brt-orange); }
+.gb.g-over .glab-r b { color: var(--err); }
+.gh { position: absolute; top: 6px; height: 20px; width: 8px; z-index: 4; pointer-events: auto; cursor: ew-resize; }
+.gh.l { left: -4px; }
+.gh.r { right: -4px; }
+.gb.g-tiny .gh { width: 7px; }
+.gb.g-tiny .gh.l { left: -7px; }
+.gb.g-tiny .gh.r { right: -7px; }
+body.viewmode .gh { display: none; }
+body:not(.viewmode) .gs { cursor: grab; }
+#gscroll.panning, #gscroll.panning * { cursor: grabbing !important; }
+#gscroll.moving, #gscroll.moving * { cursor: grabbing !important; }
+#gscroll.sizing, #gscroll.sizing * { cursor: ew-resize !important; }
+.picking #gscroll, .picking #gscroll * { cursor: crosshair !important; }
+#gtip { position: fixed; z-index: 60; pointer-events: none; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  background: var(--card); color: var(--text); border: 1px solid var(--brt-orange); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+#gtip[hidden], #ghover[hidden] { display: none; }
+@keyframes gflash { 0%, 60% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--brt-orange) 75%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.gb.here .gs { animation: gflash 1.4s ease-out; }
+body.gantt #tree .trow.here { animation: gflash 1.4s ease-out; }
+
+/* ---------- включённые проекты ---------- */
+#gprojBtn b { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--tag); font-size: 12px; line-height: 18px; }
+#gprojBtn.loading b { animation: gload .9s ease-in-out infinite alternate; }
+@keyframes gload { to { opacity: .25; } }
+body.gantt #tree .trow.gproj { background: var(--chip); border-bottom: 1px solid var(--line); gap: 8px; }
+body.gantt #tree .trow.gproj .t { font-weight: 700; }
+body.gantt #tree .trow.gproj .arr { width: 12px; color: var(--muted); }
+body.gantt #tree .trow.gproj.cur { box-shadow: inset 3px 0 0 var(--orange, #F5A836); }
+#gprojPanel { position: fixed; z-index: 98; width: 320px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,.28); font-size: 13px; }
+#gprojPanel .gp-find { width: 100%; box-sizing: border-box; }
+.gp-mode { display: flex; }
+.gp-mode button { flex: 1; border-radius: 0; }
+.gp-mode button:first-child { border-radius: 8px 0 0 8px; }
+.gp-mode button:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+.gp-mode button.on { background: var(--tag); font-weight: 600; }
+.gp-list { overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px 0; }
+.gp-row { display: flex; gap: 7px; align-items: center; padding: 3px 8px; white-space: nowrap; }
+label.gp-row { cursor: pointer; }
+label.gp-row:hover { background: var(--chip); }
+.gp-row span { overflow: hidden; text-overflow: ellipsis; }
+.gp-row small { margin-left: auto; color: var(--muted); }
+.gp-head { color: var(--muted); }
+.gp-subs { display: flex; gap: 7px; align-items: center; cursor: pointer; }
+.gp-foot { display: flex; justify-content: space-between; gap: 8px; }
+.set-both { color: var(--muted); font-size: 11px; white-space: nowrap; }
+/* узкое окно: панель инструментов — в одну строку */
+@media (max-width: 1150px) {
+  .gp-long { display: none; }
+  .gp-txt { text-transform: capitalize; }
+  body.gantt .toolbar { gap: 6px; }
+  body.gantt .closed-l { font-size: 0; }
+  .gzoom { gap: 4px; }
+  .gzoom button { padding: 3px 6px; }
+}

@@ -34,20 +34,20 @@ $("#panel").addEventListener("click", e => {
 // ---------- назначение: выбрать задачу на схеме ----------
 S.pick = null;
 // Список назначаемых OpenProject отдаёт не всегда; если он есть — чужого в нём сервер не примет
-function canAssign(p) {
-  const us = S.meta?.users || [];
+function canAssign(p, pid = +S.shown) {
+  const us = GanttProj.meta(pid)?.users || [];
   if (!us.length || us.some(u => userHref(u) === p.href)) return true;
   toast(`OpenProject не разрешает назначать ${p.name} в этом проекте: нет в списке исполнителей.`, true, 7000);
   return false;
 }
 function startPick(p, list) {
-  if (viewBlock() || !canAssign(p)) return;
+  if (viewBlock() || (!GanttProj.multi() && !canAssign(p))) return;
   stopPick();
   S.pick = { p, list };
   document.body.classList.add("picking");
   const bar = document.createElement("div");
   bar.id = "pickBar";
-  bar.innerHTML = `${avatarHtml(p.href, p.name, 22)}<span>Щёлкните по задаче или заголовку фазы: <b>${esc(p.name)}</b> — ${list === "assignees" ? "исполнитель" : "проверяющий"}</span>` +
+  bar.innerHTML = `${avatarHtml(p.href, p.name, 22)}<span>${S.gantt ? "Щёлкните по строке или полосе задачи" : "Щёлкните по задаче или заголовку фазы"}: <b>${esc(p.name)}</b> — ${list === "assignees" ? "исполнитель" : "проверяющий"}</span>` +
     `<button type="button">Отмена (Esc)</button>`;
   bar.querySelector("button").onclick = stopPick;
   $("#graphBox").appendChild(bar);
@@ -60,12 +60,12 @@ function stopPick() {
 function assignTo(id, p, list) {
   const it = S.items.get(id), field = ROLE[list];
   if (!it) return;
-  const now = shownPeople(it, list), multi = S.meta.fields[field].multi;
+  const now = shownPeople(it, list), multi = metaOf(id).fields[field].multi;
   if (now.some(x => x.href === p.href)) return toast(`${p.name} уже ${list === "assignees" ? "исполнитель" : "проверяющий"} «${it.subject}».`);
   const next = multi ? [...now, p] : [p];
   if (it.draft) it[list] = next.map(x => ({ href: x.href, name: x.name }));
   if (S.sel !== id || S.multi.size) select(id);
-  if (!it.draft) putPart([id], partPeople(list, S.fields[field], next.map(x => x.href)), true);
+  if (!it.draft) putPart([id], partPeople(list, fieldsOf(id)[field], next.map(x => x.href)), true);
   render();
   toast(`${p.name} → «${it.subject}». ` + (it.draft ? "Уйдёт в OpenProject вместе с черновиком." : "Проверьте и нажмите «Сохранить в OpenProject»."));
 }
@@ -77,7 +77,7 @@ function pickClick(e) {
   if (!S.pick) return;
   e.preventDefault();
   e.stopPropagation();
-  const el = e.target.closest(".wp, .frame-head, .trow");
+  const el = e.target.closest(".wp, .frame-head, .trow:not(.gproj), .gb");
   if (!el || dragJustEnded()) return;
   const { p, list } = S.pick, id = +(el.dataset.id || el.parentElement.dataset.id);
   stopPick();
@@ -95,6 +95,7 @@ $("#viewMode").addEventListener("change", stopPick);
 function localTasks(href) {
   const out = [];
   for (const it of S.items.values()) {
+    if (it.pid) continue;   // задачи других проектов придут в их разделах с сервера
     const roles = Object.keys(ROLE).filter(k => shownPeople(it, k).some(p => p.href === href));
     if (roles.length) out.push({ ...it, roles, unsaved: !it.draft && roles.some(k => !it[k].some(p => p.href === href)) });
   }
@@ -132,7 +133,7 @@ const roleTags = r => r.map(k => `<span class="pw-role ${k === "assignees" ? "a"
 const treeHtml = (nodes, pid) => pwTreeHtml(nodes, {
   dim: n => !n.roles.length,
   attrs: n => `data-go="${n.id}" data-pid="${pid}"`,
-  title: n => n.roles.length ? "Показать на схеме" : "Здесь лежит задача. За этой фазой человек не закреплён",
+  title: n => n.roles.length ? `Показать на ${mapName}` : "Здесь лежит задача. За этой фазой человек не закреплён",
   tags: n => roleTags(n.roles),
 });
 function tasksHtml(list, local, pid, open) {
@@ -182,14 +183,14 @@ function makeWin(kind, title, x, y) {
 }
 // К задаче на схеме; задача другого проекта — сначала открыть её проект (несохранённое при этом пропало бы)
 async function goTask(id, pid) {
-  if (pid && String(pid) !== projectSel.value) {
+  if (pid && String(pid) !== projectSel.value && !(S.gantt && S.items.has(id))) {
     if (S.projects.some(p => p.id === pid) && (S.pendings.size || S.drafts.size || S.titleEdit || S.descEdit))
       return toast("Есть несохранённые правки или черновики. Сохраните или отмените их, потом переходите в другой проект.", true, 7000);
     await gOpen({ id, projectId: pid });
     if (S.items.has(id)) revealItem(id);
     return;
   }
-  if (!S.items.has(id)) return toast("Задачи нет на схеме — нажмите «Обновить».", true);
+  if (!S.items.has(id)) return toast(`Задачи нет на ${mapName} — нажмите «Обновить».`, true);
   if (!S.visible.has(id)) { S.showClosed = true; $("#showClosed").checked = true; }
   select(id, true);
   revealItem(id);
@@ -236,7 +237,7 @@ function drawProfile() {
   // Открытый проект — по схеме (с несохранёнными правками), остальные — как ответил сервер
   const secs = new Map();
   const sec = (id, name) => { if (!secs.has(String(id))) secs.set(String(id), { id, name, roles: [], items: [] }); return secs.get(String(id)); };
-  if (cur) sec(cur, projectSel.selectedOptions[0]?.textContent || "").items = localTasks(p.href);
+  if (cur) sec(cur, ProjectPick.name(cur)).items = localTasks(p.href);
   for (const x of d?.projects || []) sec(x.id, x.name).roles = x.roles;
   for (const t of d?.items || []) if (String(t.projectId) !== cur) sec(t.projectId, t.project).items.push(t);
   const all = [...secs.values()].sort((a, b) => (String(b.id) === cur) - (String(a.id) === cur) || b.items.length - a.items.length || a.name.localeCompare(b.name));
@@ -270,7 +271,7 @@ function newForPerson(p, btn) {
   if (viewBlock() || !canAssign(p)) return;
   const r = btn.getBoundingClientRect();
   showCtx(r.left, r.top - 8, [{ head: "Создать для: " + p.name }, ...(S.meta?.types || []).map(t => ({ label: t.name, color: t.color, run: () => {
-    const id = newDraft(t, null, freePoint(), [p]);
+    const id = newDraft(t, null, S.gantt ? null : freePoint(), [p]);
     revealItem(id);
   } }))]);
 }
