@@ -128,17 +128,13 @@ function taskTree(list, local) {
   return roots;
 }
 const roleTags = r => r.map(k => `<span class="pw-role ${k === "assignees" ? "a" : "r"}" title="${k === "assignees" ? "Исполнитель" : "Проверяющий"}">${k === "assignees" ? "Исп" : "Пров"}</span>`).join("");
-function treeHtml(nodes, pid) {
-  return `<div class="pw-tree">${nodes.map(n => {
-    const mine = n.roles.length > 0, od = n.status?.name && n.type?.name && !n.draft ? overdueDays(n) : 0;
-    const sub = mine ? [n.draft ? "черновик" : "#" + n.id, n.type.name, n.draft ? "" : n.status.name, datesText(n)].filter(Boolean).map(esc).join(" · ") : "";
-    return `<div class="pw-node"><div class="pw-it${mine ? "" : " dim"}${n.kids.length ? " par" : ""}" data-go="${n.id}" data-pid="${pid}" style="--tc:${esc(n.type?.color || "#8a94a3")}"` +
-      ` title="${mine ? "Показать на схеме" : "Здесь лежит задача. За этой фазой человек не закреплён"}">` +
-      `<span class="n"><b>${esc(n.subject)}</b>${sub ? `<span class="sub">${sub}${n.unsaved ? ' · <span class="uns">не сохранено</span>' : ""}</span>` : ""}` +
-      (od ? `<span class="sub od">просрочена на ${od} ${plural(od, "день", "дня", "дней")}</span>` : "") + `</span>${roleTags(n.roles)}</div>` +
-      (n.kids.length ? treeHtml(n.kids, pid) : "") + `</div>`;
-  }).join("")}</div>`;
-}
+// Само дерево карточками — pwTreeHtml из info.js, общее с мини-окнами статистики
+const treeHtml = (nodes, pid) => pwTreeHtml(nodes, {
+  dim: n => !n.roles.length,
+  attrs: n => `data-go="${n.id}" data-pid="${pid}"`,
+  title: n => n.roles.length ? "Показать на схеме" : "Здесь лежит задача. За этой фазой человек не закреплён",
+  tags: n => roleTags(n.roles),
+});
 function tasksHtml(list, local, pid, open) {
   const act = list.filter(t => !t.status.closed), done = list.filter(t => t.status.closed);
   return (act.length ? treeHtml(taskTree(act, local), pid) : `<p class="muted pw-none">${done.length ? "Открытых задач нет." : "Задач нет."}</p>`) +
@@ -210,7 +206,7 @@ function drawTasks() {
   const w = PW.tasks;
   if (!w) return;
   const open = openDetails(w), top = w.body.scrollTop;
-  w.body.innerHTML = `<div class="explain">Проект «${esc(projectSel.selectedOptions[0]?.textContent || "")}». Щёлкните по задаче — схема перейдёт к ней.</div>` +
+  w.body.innerHTML =
     tasksHtml(localTasks(w.p.href), true, projectSel.value, open) +
     (S.view ? "" : `<button type="button" class="pw-new" data-new><b>＋</b> Новая задача или фаза</button>`);
   w.body.scrollTop = top;

@@ -216,6 +216,21 @@
   .s7 .tr-cur { animation-name: tr7-cur; } .s7 .t1 { animation-name: tr7-s1; } .s7 .t2 { animation-name: tr7-s2; } .s7 .ctrl { animation-name: tr7-ctrl; }
   .s7 .pn { animation-name: tr7-pn; } .s7 .bar { animation-name: tr7-bar; } .s7 .wh { animation-name: tr7-wheel; } .s7 .conf { animation-name: tr7-conf; }
 
+  /* 7а — окно «О проекте» */
+  .tr-stage:has(.s11) { --D: 10s; }
+  @keyframes tr11-cur { 0% { transform: translate(300px,230px); } 14%,22% { transform: translate(20px,22px); } 44%,54% { transform: translate(184px,151px); }
+    74%,100% { transform: translate(330px,200px); } }
+  @keyframes tr11-k1 { 0%,17% { opacity: 0; transform: translate(22px,24px) scale(.4); } 19% { opacity: 1; } 25%,100% { opacity: 0; transform: translate(22px,24px) scale(1.4); } }
+  @keyframes tr11-k2 { 0%,49% { opacity: 0; transform: translate(186px,153px) scale(.4); } 51% { opacity: 1; } 57%,100% { opacity: 0; transform: translate(186px,153px) scale(1.4); } }
+  @keyframes tr11-win { 0%,19% { opacity: 0; } 23%,96% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes tr11-list { 0%,19% { transform: none; } 23%,96% { transform: translateY(142px); } 100% { transform: none; } }
+  @keyframes tr11-off { 0%,52% { opacity: 1; } 54%,96% { opacity: .4; } 100% { opacity: 1; } }
+  @keyframes tr11-slash { 0%,52% { opacity: 0; } 54%,96% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes tr11-gone { 0%,54% { opacity: 1; max-height: 20px; } 58%,96% { opacity: 0; max-height: 0; } 100% { opacity: 1; max-height: 20px; } }
+  .s11 .tr-cur { animation-name: tr11-cur; } .s11 .c1 { animation-name: tr11-k1; } .s11 .c2 { animation-name: tr11-k2; }
+  .s11 .win { animation-name: tr11-win; } .s11 .list { animation-name: tr11-list; } .s11 .off { animation-name: tr11-off; }
+  .s11 .slash { animation-name: tr11-slash; } .s11 .gone { animation-name: tr11-gone; overflow: hidden; line-height: 20px; }
+
   /* 8 — настройки */
   @keyframes tr8-cur { 0% { transform: translate(200px,200px); } 22%,100% { transform: translate(570px,20px); } }
   @keyframes tr8-k { 0%,20% { opacity: 0; transform: translate(573px,22px) scale(.4); } 23% { opacity: 1; } 30%,100% { opacity: 0; transform: translate(573px,22px) scale(1.4); } }
@@ -412,9 +427,38 @@
         <p><b>% завершения</b> — полоска внизу плитки, от красного к зелёному. В панели меняется колесом мыши, щелчком или протяжкой по полосе; в OpenProject — после подтверждения.</p>`,
     },
     {
+      title: "О проекте: значок «!»",
+      stage: (() => {
+        const eye = (y, cls = "") => `<svg class="tr-a" style="left:176px;top:${y}px;width:16px;height:16px;fill:none;stroke:var(--text);stroke-width:1.4" viewBox="0 0 16 16">` +
+          `<path d="M1.5 8S4 3.7 8 3.7 14.5 8 14.5 8 12 12.3 8 12.3 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>${cls ? `<path class="tr-anim ${cls}" d="M2.2 13.8L13.8 2.2"/>` : ""}</svg>`;
+        return `<div class="s11">
+        <div class="tr-a" style="left:0;top:0;right:0;height:40px;background:var(--card);border-bottom:1px solid var(--line);font-size:11px">
+          <span class="tr-a" style="left:8px;top:8px;width:24px;height:24px;border-radius:50%;background:var(--brt-orange);color:#2b1a00;font:800 15px/24px sans-serif;text-align:center">!</span>
+          <span class="tr-box tr-a" style="left:40px;top:8px">Обновить</span></div>
+        <div class="tr-a" style="left:0;top:40px;bottom:0;width:204px;background:var(--card);border-right:1px solid var(--line)"></div>
+        <div class="tr-a tr-anim list" style="left:10px;top:46px;width:184px;font-size:11.5px">
+          <div class="tr-anim gone">▪ <b>Плата BMS</b></div><div style="line-height:20px;padding-left:14px">▪ Схема</div><div style="line-height:20px;padding-left:14px">▪ Разводка</div></div>
+        <div class="tr-a tr-anim win" style="left:0;top:40px;width:204px;height:142px;background:var(--card);border-bottom:1px solid var(--line);border-right:1px solid var(--line);font-size:11px">
+          <b class="tr-a" style="left:10px;top:6px;font-size:12px">О проекте</b>
+          <svg class="tr-a" style="left:10px;top:28px;width:64px;height:64px" viewBox="0 0 120 120"><g fill="none" stroke-width="13" stroke-linecap="round">
+            <path stroke="var(--ok)" d="M68.07 14.71A46 46 0 0 1 93.15 91.9"/><path stroke="var(--brt-blue-light)" d="M80.09 101.38A46 46 0 1 1 51.93 14.71"/></g>
+            <text x="60" y="68" text-anchor="middle" font-size="24" font-weight="700" fill="var(--text)">40%</text></svg>
+          <div class="tr-a" style="left:86px;top:36px;line-height:17px;white-space:nowrap">Закрыто 2<br>Открыто 3<br>Всего 5</div>
+          <div class="tr-a tr-anim off" style="left:10px;top:103px">▪ Фаза · 0/1</div>
+          <div class="tr-a" style="left:10px;top:122px">▪ Задача · 2/4</div>${eye(103, "slash")}${eye(122)}</div>
+        <div class="tr-frame" style="left:236px;top:66px;width:300px;height:150px"><div class="tr-ft">Плата BMS<small>ФАЗА</small></div></div>
+        ${tile(252, 100, "Схема", "10.01 – 15.01")} ${tile(394, 140, "Разводка", "16.01 – 24.01")}
+        <div class="tr-click c1"></div><div class="tr-click c2"></div>${CUR}
+      </div>`;
+      })(),
+      text: `<p>Оранжевый значок <b>«!»</b> открывает над списком окно <b>«О проекте»</b>: сколько задач всего и сколько закрыто — кольцом, по типам или по статусам — и кнопку <b>«Просрочено»</b>. Красное число на значке — сколько задач просрочено. Щелчок по разделу статистики или по «Просрочено» открывает рядом список этих задач: щёлкайте по строкам — схема переходит к задаче.</p>
+        <p><b>Глазик</b> у типа убирает этот тип из списка слева, схема не меняется. Окно остаётся открытым и в других проектах; закрыли — список снова полный.</p>`,
+    },
+    {
       title: "Настройки и режим просмотра",
       stage: `<div class="s8">
         <div class="tr-a" style="left:0;top:0;right:0;height:44px;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:11px">
+          <span style="width:22px;height:22px;border-radius:50%;background:var(--brt-orange);color:#2b1a00;font:800 14px/22px sans-serif;text-align:center">!</span>
           <span class="tr-box">Обновить</span><span class="tr-box">Сбросить расположение</span><span style="flex:1"></span>
           <span>✎ / просмотр</span><span class="tr-box" style="font-size:13px;padding:1px 7px;border-color:var(--brt-orange)">⚙</span></div>
         <div class="tr-menu tr-anim win" style="left:230px;top:56px;width:340px;padding:10px;font-size:11.5px">

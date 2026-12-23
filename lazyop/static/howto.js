@@ -28,6 +28,23 @@
   const HOME = [270, 112];
 
   const S = {
+    info: () => {
+      const bang = `<div style="position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;background:#f5a836;color:#2b1a00;font:800 14px/22px sans-serif;text-align:center">!</div>`;
+      const row = (y, t, frames) => el("", 12, y, "width:120px;white-space:nowrap;", t, frames);
+      const eye = (y, off) => `<svg viewBox="0 0 16 16" style="position:absolute;left:104px;top:${y}px;width:15px;height:15px;fill:none;stroke:var(--text);stroke-width:1.4;z-index:3">` +
+        `<path d="M1.5 8S4 3.7 8 3.7 14.5 8 14.5 8 12 12.3 8 12.3 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>${off ? `<path d="M2.2 13.8L13.8 2.2" style="${run([[0, "opacity:0"], [52, "opacity:0"], [53, "opacity:1"], [95, "opacity:1"], [97, "opacity:0"], [100, "opacity:0"]])}"/>` : ""}</svg>`;
+      const list = [[0, T(0, 0, "opacity:1")], [22, T(0, 0, "opacity:1")], [26, T(0, 62, "opacity:1")], [95, T(0, 62, "opacity:1")], [97, T(0, 0, "opacity:1")], [100, T(0, 0, "opacity:1")]];
+      return el("", 6, 4, "width:22px;height:22px", bang) +
+        el("hw-menu", 6, 30, "width:128px;height:62px;", "", vis(24, 95)) + el("", 12, 34, "z-index:7;font-weight:700;", "Всего 8", vis(24, 95)) +
+        el("", 12, 52, "z-index:7;", "Фаза · 1/2", [[0, "opacity:0"], [24, "opacity:0"], [26, "opacity:1"], [52, "opacity:1"], [54, "opacity:.4"], [95, "opacity:.4"], [97, "opacity:0"], [100, "opacity:0"]]) +
+        el("", 12, 70, "z-index:7;", "Задача · 2/6", vis(24, 95)) +
+        `<div style="position:absolute;left:0;top:0;z-index:7;${run(vis(24, 95))}">${eye(52, true)}${eye(70)}</div>` +
+        row(34, `<span style="${run([[0, "opacity:1"], [53, "opacity:1"], [55, "opacity:0"], [95, "opacity:0"], [97, "opacity:1"], [100, "opacity:1"]])}">▪ Фаза «Плата»</span>`, list) +
+        row(50, "▪ Схема", list) +
+        tile(196, 26, "Плата") + tile(196, 80, "Схема") + click(17, 15, 20) + click(117, 59, 50) +
+        cap("«!» — окно о проекте", 8, 44) + cap("глазик убирает тип из списка", 52, 95) +
+        cur([[0, ...HOME], [18, 17, 15], [32, 17, 15], [48, 117, 59], [70, 117, 59], [88, ...HOME], [100, ...HOME]]);
+    },
     multi: () => {
       const go = (x, y, a) => [[0, T(0, 0, NOSEL)], [a, T(0, 0, NOSEL)], [a + 1, T(0, 0, SEL)], [50, T(0, 0, SEL)], [72, T(x, y, SEL)], [95, T(x, y, SEL)], [100, T(0, 0, NOSEL)]];
       return tile(14, 14, "Схема", go(24, 62, 17)) + tile(120, 14, "Разводка", go(24, 62, 33)) + tile(222, 14, "Заказ") + key("Ctrl", 8, 40) + click(60, 36, 16) + click(166, 36, 32) +
