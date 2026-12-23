@@ -234,10 +234,13 @@ class App:
 
     def board(self, project_id: int):
         """Задачи и связи проекта для конструктора."""
-        meta = self.meta(project_id)
-        wps = self.client.project_work_packages(project_id)
+        with ThreadPoolExecutor(max_workers=2) as pool:   # задачи и справочники — одновременно
+            wait = pool.submit(self.client.project_work_packages, project_id)
+            meta = self.meta(project_id)
+            statuses = self.statuses()
+            wps = wait.result()
         rels = self.client.relations_for([w["id"] for w in wps]) if wps else []
-        return build_board(wps, rels, meta["fields"], self.statuses(), meta["types"], self.client.base_url)
+        return build_board(wps, rels, meta["fields"], statuses, meta["types"], self.client.base_url)
 
     def _patch(self, project_id: int, body: dict, changes: dict):
         if not changes:

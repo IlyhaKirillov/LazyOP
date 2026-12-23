@@ -31,6 +31,21 @@ class ClientNetworkErrorTest(unittest.TestCase):
                 self._client()._request("GET", "/api/v3/projects")
 
 
+class RelationsTest(unittest.TestCase):
+    def test_parts_together_without_repeats(self):
+        """Связи запрашиваются частями по 100 задач одновременно; связь из двух частей — один раз."""
+        c, asked = OpenProjectClient("https://op.example.test", "token"), []
+
+        def get_all(path, params):
+            ids = json.loads(params["filters"])[0]["involved"]["values"]
+            asked.append(len(ids))
+            return [{"id": 1}, {"id": int(ids[0])}]
+        with mock.patch.object(c, "_get_all", side_effect=get_all):
+            got = c.relations_for(range(1000, 1250))
+        self.assertEqual(sorted(asked), [50, 100, 100])
+        self.assertEqual([r["id"] for r in got], [1, 1000, 1100, 1200])
+
+
 class GuardTest(unittest.TestCase):
     def test_unexpected_error_gives_500_json(self):
         h = Handler.__new__(Handler)

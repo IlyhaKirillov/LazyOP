@@ -13,6 +13,7 @@ import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 
 class OpenProjectError(Exception):
@@ -157,9 +158,12 @@ class OpenProjectClient:
     def relations_for(self, ids):
         """Связи, в которых участвует хотя бы один из пакетов ids."""
         out, ids = [], [str(i) for i in ids]
-        for k in range(0, len(ids), 100):   # не раздуваем URL
-            flt = [{"involved": {"operator": "=", "values": ids[k:k + 100]}}]
-            out.extend(self._get_all("/api/v3/relations", {"filters": json.dumps(flt)}))
+        parts = [ids[k:k + 100] for k in range(0, len(ids), 100)]   # не раздуваем URL
+        def get(part):
+            return self._get_all("/api/v3/relations", {"filters": json.dumps([{"involved": {"operator": "=", "values": part}}])})
+        with ThreadPoolExecutor(max_workers=4) as pool:   # части — одновременно
+            for got in pool.map(get, parts):
+                out.extend(got)
         seen, uniq = set(), []
         for r in out:
             if r["id"] not in seen:

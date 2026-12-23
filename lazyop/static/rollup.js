@@ -55,7 +55,9 @@ function rollEdit(only) {
   };
 }
 // На экране: со всеми несохранёнными правками
-const rollShown = () => rollOn() ? rollCalc(S.items.values(), rollEdit()) : new Map();
+let rollKept = null;   // на время одной перерисовки (render) — готовый ответ
+const rollShown = () => rollKept || (rollOn() ? rollCalc(S.items.values(), rollEdit()) : new Map());
+function rollHold(on) { rollKept = null; if (on) rollKept = rollShown(); }
 const isRolled = id => rollShown().has(id);
 // Как должно быть записано в OpenProject сейчас, без правок
 const rollStored = () => rollCalc(S.items.values());
@@ -171,7 +173,7 @@ async function rollAfter(ids, chain = new Set()) {
 const rollSig = list => projectSel.value + ":" + list.map(d => d.id + "=" + d.after).join();
 function renderRollBar() {
   const bar = $("#rollBar");
-  const list = rollOn() && !S.view && !S.rollBusy ? rollDiff(rollStored()) : [];
+  const list = rollOn() && !S.view && !S.rollBusy && !S.stale ? rollDiff(rollStored()) : [];
   bar.hidden = !list.length || S.rollSkip === rollSig(list);
   if (bar.hidden) return;
   const n = list.length;

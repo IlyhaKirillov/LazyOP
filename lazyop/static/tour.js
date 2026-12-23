@@ -486,7 +486,7 @@
   // (у тех, кто обновился, уже есть сохранённые настройки — им покажется «Что нового»).
   function isNewUser() {
     if (localStorage.getItem(DONE)) return false;
-    return !Object.keys(localStorage).some(k => k.startsWith("lazyop.") && !["lazyop.theme", "lazyop.seenVersion", "lazyop.project"].includes(k));
+    return !Object.keys(localStorage).some(k => k.startsWith("lazyop.") && !k.startsWith("lazyop.cache.") && !["lazyop.theme", "lazyop.seenVersion", "lazyop.project"].includes(k));
   }
 
   window.LazyOPtour = { open, isNewUser, steps: STEPS.length };
