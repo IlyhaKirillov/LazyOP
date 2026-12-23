@@ -170,10 +170,11 @@
            background: color-mix(in srgb, var(--tc, var(--brt-orange)) 6%, transparent); }
   .frame.sel { border-style: solid; box-shadow: 0 0 0 3px color-mix(in srgb, var(--tc) 35%, transparent); }
   .frame.overdue { border-color: var(--err); }
-  /* шапка фазы: название целиком первой строкой, номер, тип, даты и пометки — ниже, с переносом */
+  /* шапка фазы — как у плитки (1.15.1, просьба пользователя): номер, тип, статус; название; даты и пометки */
   .frame-head { display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; padding: 8px 12px; font-size: 12.5px; box-sizing: border-box; }
   .frame-head b { font-size: 14px; flex: 1 1 100%; line-height: 1.3; overflow-wrap: anywhere; }
-  .frame-head .meta { color: var(--muted); white-space: nowrap; }
+  .frame-head .wp-top { flex: 1 1 100%; min-width: 0; }
+  .frame-head .fdates { color: var(--muted); white-space: nowrap; }
   .frame-head .mode, .frame-head .warn, .frame-head .od { flex: none; white-space: nowrap; }
   .frame-head .wp-ppl, .frame-head .pctrow { flex: 1 1 100%; min-width: 0; margin-top: 0; }
   .mode { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--chip); color: var(--muted); }
@@ -197,7 +198,6 @@
   .wp-top .ttype { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
   /* Тип — цветом, как в OpenProject: подпись типа и рамка плитки */
   .ttype { color: var(--tc, var(--muted)); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; font-size: 10.5px; }
-  .frame-head .ttype { font-size: inherit; }
   .wp { border-color: color-mix(in srgb, var(--tc, #888) 65%, var(--line)); }
   .pill { font-size: 10.5px; padding: 0 6px; border-radius: 8px; background: var(--sc, var(--chip)); color: #13233a; white-space: nowrap; }
   .wp-subj { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
@@ -1234,8 +1234,10 @@ function headHtml(it) {
   const kids = visKids(it.id).map(i => S.items.get(i));
   const out = it.manual && it.start && it.due && kids.some(k => (k.start && k.start < it.start) || (k.due && k.due > it.due));
   const od = overdueDays(it);
-  return `<div class="frame-head" title="${esc(it.subject)} — потяните за заголовок, чтобы переставить"><b>${esc(it.subject)}</b>` +
-    `<span class="meta">#${it.id} · <span class="ttype">${esc(it.type.name)}</span> · ${esc(datesText(it))}</span>` +
+  return `<div class="frame-head" title="${esc(it.subject)} — потяните за заголовок, чтобы переставить">` +
+    `<div class="wp-top"><span>${it.draft ? "новая" : "#" + it.id}</span><span class="ttype">${esc(it.type.name)}</span>` +
+      `<span class="pill" style="--sc:${esc(it.status.color || "")}">${esc(it.status.name)}</span></div>` +
+    `<b>${esc(it.subject)}</b><span class="fdates">${esc(datesText(it))}</span>` +
     (daysToStart(it) ? `<span class="fut">${esc(startsText(it))}</span>` : "") +
     (it.manual ? `<span class="mode" title="Даты фазы задаёте вы, задачи внутри их не двигают">даты: вручную</span>`
                : `<span class="mode auto" title="Фаза растягивается от первой до последней задачи внутри">даты: по задачам</span>`) +
