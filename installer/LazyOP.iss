@@ -51,6 +51,19 @@ Name: "{autodesktop}\LazyOP"; Filename: "{app}\LazyOP.exe"; Tasks: desktopicon
 Filename: "{app}\LazyOP.exe"; Description: "Запустить LazyOP"; Flags: nowait postinstall skipifsilent
 
 [Code]
+// Установщик, запущенный из LazyOP, наследует служебные переменные PyInstaller (_PYI_*). С ними новый LazyOP.exe
+// (путь тот же) считал себя дочерним процессом старого и брал страницы из его временной папки: после обновления
+// открывался прежний вид, новый — только со второго запуска. Эта переменная велит exe начать с чистого листа.
+// Нужна именно здесь: установщик запускают и старые версии, которые сами окружение не чистят.
+function SetEnv(Name, Value: String): Boolean;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+
+function InitializeSetup(): Boolean;
+begin
+  SetEnv('PYINSTALLER_RESET_ENVIRONMENT', '1');
+  Result := True;
+end;
+
 // Окно LazyOP (pywebview) не отвечает на просьбу Windows закрыться (Restart Manager),
 // поэтому открытая программа держала LazyOP.exe и обновление не ставилось.
 // Перед установкой и удалением закрываем её принудительно.

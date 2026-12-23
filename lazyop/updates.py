@@ -193,6 +193,14 @@ def downloads_dir():
     return p if p.is_dir() else Path(tempfile.gettempdir())
 
 
+def installer_env(env):
+    """Окружение для установщика: без служебных переменных PyInstaller. Иначе новый LazyOP.exe, открытый
+    установщиком, берёт страницы из временной папки старого (до 1.18.1 так и было)."""
+    clean = {k: v for k, v in env.items() if not k.upper().startswith("_PYI_")}
+    clean["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return clean
+
+
 def run_installer(path):
     """Запускает установщик отдельно от LazyOP. Он сам закроет LazyOP (taskkill в [Code] установщика).
 
@@ -202,13 +210,14 @@ def run_installer(path):
     if sys.platform != "win32":
         return
     import subprocess
+    env = installer_env(os.environ)
     flags = 0x00000008 | 0x00000200 | 0x08000000   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
     try:
         subprocess.Popen(["cmd.exe", "/d", "/c", "start", "", str(path)], creationflags=flags | 0x01000000,  # + BREAKAWAY_FROM_JOB
-                         close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                         env=env, close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         try:   # job-объект не разрешает выход — без этого флага
-            subprocess.Popen(["cmd.exe", "/d", "/c", "start", "", str(path)], creationflags=flags, close_fds=True,
+            subprocess.Popen(["cmd.exe", "/d", "/c", "start", "", str(path)], creationflags=flags, env=env, close_fds=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             os.startfile(str(path))   # noqa: S606

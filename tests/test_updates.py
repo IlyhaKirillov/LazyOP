@@ -160,5 +160,11 @@ class CheckTest(unittest.TestCase):
             u.start_download()
 
 
+class InstallerEnv(unittest.TestCase):
+    def test_pyinstaller_variables_do_not_leak(self):
+        env = updates.installer_env({"PATH": "x", "_PYI_ARCHIVE_FILE": "a", "_PYI_APPLICATION_HOME_DIR": "b"})
+        self.assertEqual(env, {"PATH": "x", "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+
+
 if __name__ == "__main__":
     unittest.main()
