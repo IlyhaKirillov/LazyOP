@@ -119,8 +119,6 @@ async function openRelTask(id) {   // goTask занято в people.js
   try {
     const w = FAR.get(id) || (await api(`/api/search?q=${id}`)).find(x => x.id === id);
     if (!w) return toast(`Задача #${id} не найдена: возможно, нет прав на её проект.`, true);
-    if ((S.pendings.size || S.drafts.size || S.titleEdit || S.descEdit) && S.projects.some(p => p.id === w.projectId) &&
-        !await confirmDialog("Уйти без сохранения?", `<p>Задача в проекте «${esc(w.project)}». При переходе туда несохранённые правки и черновики пропадут.</p>`, "Уйти")) return;
     await gOpen(w);
   } catch (e) { toast("Не удалось открыть задачу: " + e.message, true); }
 }

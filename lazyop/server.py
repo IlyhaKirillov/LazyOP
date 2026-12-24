@@ -551,7 +551,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/update/check":
             return self._guard(lambda: UPDATER.check(force=q.get("force") == "1"))
         if url.path == "/api/update/status":
-            return self._send(200, UPDATER.dl)
+            return self._send(200, UPDATER.status())
         if url.path == "/api/changelog":
             return self._guard(lambda: {"current": APP_VERSION, "items": changes_since(q.get("since", ""))})
         if url.path == "/api/setup_info":
@@ -628,8 +628,12 @@ class Handler(BaseHTTPRequestHandler):
                 Handler.app = App(cfg)
                 return {"ok": True, "name": name}
             return self._guard(setup)
-        if self.path == "/api/update/download":   # скачать установщик в «Загрузки» и запустить
+        if self.path == "/api/update/download":   # скачать; exe не из установщика — ещё и запустить установщик
             return self._guard(UPDATER.start_download)
+        if self.path == "/api/update/install":    # «Установить»: LazyOP закроется и откроется новой версией
+            return self._guard(UPDATER.install)
+        if self.path == "/api/update/seen":
+            return self._guard(UPDATER.seen_after)
         if app is None:
             return self._send(409, {"error": "нужна настройка", "setup": True})
         if self.path == "/api/preview":

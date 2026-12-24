@@ -20,8 +20,34 @@
   .zoom { display: flex; align-items: center; gap: 4px; }
   .zoom button { padding: 2px 9px; }
 
-  .work { flex: 1; min-height: 0; display: grid;
-          grid-template-columns: var(--lw, 260px) 5px minmax(0, 1fr) 5px var(--rw, 360px); }
+  .work { flex: 1; min-height: 0; display: grid; position: relative; overflow: clip; --cl: var(--lw, 260px); --sl: 5px; --cr: var(--rw, 360px); --sr: 5px;
+          grid-template-columns: var(--cl) var(--sl) minmax(0, 1fr) var(--sr) var(--cr); grid-template-rows: minmax(0, 1fr); }
+  #side { grid-area: 1 / 1; } .split[data-side="left"] { grid-area: 1 / 2; } #graphBox { grid-area: 1 / 3; } .split[data-side="right"] { grid-area: 1 / 4; } #panel { grid-area: 1 / 5; }
+  /* dock: откреплённая панель лежит поверх поля и уезжает за край (dock.js) */
+  body { --dock: .42s cubic-bezier(.3,.05,.2,1); }
+  body.dock-l-off .work { --cl: 0px; --sl: 0px; }
+  /* поле едет вправо вместе с левой панелью, чтобы плитки не прятались под ней */
+  body.dock-l-off #wrap { transition: transform var(--dock); }
+  body.dock-l-off.dock-l-out #wrap { transform: translateX(calc(var(--lw, 260px) + 5px)); }
+  body.dock-snap .work *, body:has(.split.on) .work * { transition: none !important; }
+  body.dock-r-off .work { --cr: 0px; --sr: 0px; }
+  body.dock-l-off .work > :is(#side, .split[data-side="left"]), body.dock-r-off .work > :is(#panel, .split[data-side="right"]) { grid-area: 1 / 1 / 2 / -1; position: absolute; top: 0; bottom: 0; z-index: 20; }
+  body.dock-l-off .work > #side { left: 0; width: var(--lw, 260px); }
+  body.dock-l-off .work > .split[data-side="left"] { left: var(--lw, 260px); width: 5px; }
+  body.dock-r-off .work > #panel { right: 0; width: var(--rw, 360px); box-sizing: border-box; }
+  body.dock-r-off .work > .split[data-side="right"] { right: var(--rw, 360px); width: 5px; }
+  body.dock-l-off .work > :is(#side, .split[data-side="left"]), body.dock-r-off .work > :is(#panel, #pinR, .split[data-side="right"]) { transition: transform var(--dock), visibility 0s; }
+  body.dock-l-off:not(.dock-l-out) .work > :is(#side, .split[data-side="left"]) { transform: translateX(calc(-30px - var(--lw, 260px))); }
+  body.dock-r-off:not(.dock-r-out) .work > :is(#panel, #pinR, .split[data-side="right"]) { transform: translateX(calc(30px + var(--rw, 360px))); }
+  body.dock-l-off:not(.dock-l-out) .work > :is(#side, .split[data-side="left"]), body.dock-r-off:not(.dock-r-out) .work > :is(#panel, #pinR, .split[data-side="right"]) { visibility: hidden; transition-delay: 0s, .42s; }
+  body.dock-l-off.dock-l-out .work > #side, body.dock-r-off.dock-r-out .work > #panel { box-shadow: 0 0 26px rgba(0,0,0,.35); }
+  #sideHead { flex: none; display: flex; align-items: center; height: 28px; padding: 0 4px 0 10px; border-bottom: 1px solid var(--line); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .pin { flex: none; width: 24px; height: 22px; padding: 0; margin-left: auto; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+  .pin:hover { background: var(--chip); color: var(--accent); }
+  .pin svg { display: block; width: 15px; height: 15px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+  .pin[aria-pressed="false"] svg { transform: rotate(90deg); }
+  #pinR { position: absolute; grid-area: 1 / 1 / 2 / -1; right: 14px; top: 6px; z-index: 21; background: var(--card); }
+  #pinR:hover { background: var(--chip); }
   .split { cursor: col-resize; background: var(--line); }
   .split:hover, .split.on { background: var(--brt-orange); }
   /* левая колонка: окно «О проекте» (1.17.0) и под ним список; граница между ними не тянется */
@@ -104,6 +130,18 @@
   .trow.overdue .d { color: var(--err); font-weight: 600; }
   .trow.container .t { font-weight: 600; }
 
+  .relsel { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px 3px 9px; text-align: left; font-size: 13px; background: var(--chip); }
+  .cp-rel .relsel span { flex: 1; }
+  .relsel svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+  .pp.relsel-pop { width: auto; padding: 4px; max-height: calc(100vh - 16px); overflow: auto; font-size: 13px; }
+  .relsel-pop > div { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .relsel-pop > div.active { background: var(--chip); }
+  .relsel-pop > div[aria-selected="true"] { font-weight: 700; }
+  .relsel-pop i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .relsel-pic { position: fixed; z-index: 96; width: 324px; box-sizing: border-box; padding: 10px 12px; background: var(--card); color: var(--text); border: 1px solid var(--line);
+                border-top: 3px solid var(--brt-orange); border-radius: 10px; box-shadow: 0 10px 34px rgba(0,0,0,.3); pointer-events: none; font-size: 12.5px; animation: dbin .18s ease-out; }
+  .relsel-pic .relpic { display: block; width: 100%; height: auto; margin: 6px 0; }
+  .relsel-pic p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
   #graphBox { position: relative; min-width: 0; min-height: 0; }
   .zoomfloat { position: absolute; right: 14px; bottom: 18px; display: flex; flex-direction: column; gap: 4px; z-index: 4; }
   .zoomfloat button { width: 34px; height: 34px; padding: 0; font-size: 18px; line-height: 1; box-shadow: var(--shadow); }
@@ -112,7 +150,7 @@
   #wrap.panning { cursor: grabbing; }
   #wrap.zooming { cursor: ns-resize; }
   #wrap .wp, #wrap .frame-head { cursor: pointer; }
-  #sizer { position: relative; }
+  #sizer { position: relative; box-sizing: content-box; padding-right: var(--room, 0px); }   /* room — запас прокрутки, см. scrollToItem */
   #canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   /* contain: замер одной плитки не заставляет браузер пересчитывать всю схему (1.16.0) */
   #measure { position: absolute; left: -10000px; top: 0; width: 3000px; height: 3000px; visibility: hidden; contain: strict; }
@@ -479,6 +517,49 @@
   #panel .pv-new { color: var(--accent); }
   .pend-row { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; overflow-wrap: anywhere; }
   .pend-row > span { flex: 1; min-width: 0; }
+  .derr { color: var(--err); font-size: 12.5px; }
+  /* Окно копии (copy.js): блок на каждую задачу, вложенные — с отступом */
+  .modal.modal-copy { max-width: 860px; }
+  .modal-copy .relhead .set-row { margin: 6px 0 0; }
+  .cp-item { margin: 10px 0 0 calc(var(--d, 0) * 24px); padding: 9px 12px 11px; border: 1px solid var(--line); border-radius: 10px; }
+  .cp-item.off { opacity: .55; }
+  .cp-top { display: flex; align-items: center; gap: 8px; }
+  .cp-top .tag { flex: none; }
+  .modal .cp-top input[type=text] { flex: 1; min-width: 0; font-weight: 600; }
+  .cp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; margin-top: 8px; }
+  .cp-grid .cp-wide { grid-column: 1 / -1; }
+  .cp-grid label { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
+  .cp-sh { color: var(--brt-orange); font-size: 12px; font-weight: 600; }
+  .cp-desc { border: 0; background: transparent; padding: 0; color: var(--link); font-size: 12.5px; text-align: left; cursor: pointer; }
+  #cpRels h4 { margin: 18px 0 4px; font-size: 13px; }
+  .cp-rel { display: grid; grid-template-columns: auto auto minmax(0, 1fr) 190px minmax(0, 1fr); gap: 2px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .cp-rel.off { opacity: .55; }
+  .cp-rel i { width: 9px; height: 9px; border-radius: 50%; }
+  .cp-rel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cp-rel small, .cp-rel .derr { grid-column: 3 / -1; color: var(--muted); }
+  .cp-rel .derr { color: var(--err); }
+  .modal-copy #cpSay { flex: 1; align-self: center; }
+  .ask-deep { max-width: 480px; }
+  .deep-opt { display: block; width: 100%; text-align: left; padding: 11px 14px; margin-top: 8px; border-radius: 10px; }
+  .deep-opt b { display: block; }
+  .deep-opt span { font-size: 12.5px; color: var(--muted); }
+  .newrel { font-size: 11px; color: var(--brt-orange); white-space: nowrap; }
+  /* Новая связь, которой ещё нет в OpenProject: бегущий пунктир */
+  #edges path.fresh { stroke-dasharray: 3 5; animation: freshdash .8s linear infinite; }
+  @keyframes freshdash { to { stroke-dashoffset: -8; } }
+  .xport.fresh { outline: 1.5px dashed var(--text); outline-offset: 1px; }
+  /* Полоса общего черновика внизу окна (draft.js) */
+  #draftBar { flex: none; border-top: 2px solid var(--brt-orange); background: var(--card); z-index: 20; box-shadow: 0 -4px 14px rgba(0,0,0,.18); animation: dbin .25s ease-out; }
+  #draftBar[hidden] { display: none; }
+  @keyframes dbin { from { transform: translateY(100%); } }
+  .db-row { display: flex; align-items: center; gap: 10px; padding: 7px 14px; }
+  .db-row .db-say { flex: 1; color: var(--muted); font-size: 12.5px; }
+  .db-more { display: flex; align-items: center; gap: 6px; }
+  .db-more i { width: 9px; height: 9px; border-radius: 50%; background: var(--brt-orange); }
+  .db-list { max-height: 40vh; overflow-y: auto; padding: 6px 14px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 4px 22px; align-items: start; font-size: 13px; }
+  .db-item { padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); min-width: 0; overflow-wrap: anywhere; }
+  .db-item .lnk { color: var(--link); cursor: pointer; font-weight: 600; }
+  body.has-draft #toast { bottom: calc(var(--dbh, 48px) + 14px); }
   /* Есть несохранённые правки: точка у названия */
   .wp.unsaved .wp-subj::after, .frame.unsaved > .frame-head b::after { content: " ●"; color: var(--brt-orange); }
   #panel h2 .xbtn { font-size: 12px; font-weight: 500; vertical-align: middle; margin-left: 4px; }
@@ -619,6 +700,7 @@
 <div id="rollBar" role="status" hidden></div>
 <div class="work" id="work">
   <div id="side">
+    <div id="sideHead">Задачи</div>
     <section id="info" aria-label="О проекте" hidden>
       <div class="ihead"><b>О проекте</b><select id="infoChart" aria-label="Вид графика" title="Вид графика">
         <option value="ring">Кольцо</option><option value="types">По типам</option><option value="status">По статусам</option></select></div>
@@ -644,6 +726,7 @@
   <div id="panel"></div>
 </div>
 
+<div id="draftBar" role="status" hidden></div>
 <div id="toast" hidden></div>
 
 <!-- настройки -->
@@ -656,10 +739,7 @@
 
 <!-- окно копии -->
 <div class="modal-bg" id="copyBg" hidden>
-  <div class="modal" role="dialog" aria-labelledby="copyTitle">
-    <div class="modal-head"><h2 id="copyTitle">Копия задачи</h2><button class="close" data-close>×</button></div>
-    <div class="modal-body" id="copyBody"></div>
-  </div>
+  <div class="modal modal-fit modal-copy" role="dialog" aria-labelledby="copyTitle"></div>
 </div>
 
 <script src="/static/theme.js"></script>
@@ -672,6 +752,10 @@
 <script src="/static/datepicker.js"></script>
 <script src="/static/tour.js"></script>
 <script src="/static/rollup.js"></script>
+<script src="/static/draft.js"></script>
+<script src="/static/copy.js"></script>
+<script src="/static/relsel.js"></script>
+<script src="/static/dock.js"></script>
 <script src="/static/info.js"></script>
 <script src="/static/howto.js"></script>
 <script src="/static/sethelp.js"></script>
@@ -688,6 +772,7 @@ const S = {
   pending: null, notice: null,
   view: localStorage.getItem("lazyop.view") === "1",
   multi: new Set(),          // несколько выделенных (Ctrl+щелчок)
+  pendings: new Map(), relBase: [], relAdds: new Map(), relDels: new Map(), draftErr: new Map(),   // общий черновик — draft.js
   overview: null,            // «Обзор» проекта: { pid, data } или { pid, loading }
   cfg: {                     // настройки из шестерёнки
     pct: localStorage.getItem("lazyop.pct") !== "0",
@@ -733,7 +818,7 @@ async function api(path, body) {
   }
   const data = await r.json().catch(() => ({ error: "сервер вернул не JSON" }));
   if (r.status === 409 && data.setup) { location.href = "/setup"; throw new Error("нужна настройка"); }
-  if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+  if (!r.ok) throw Object.assign(new Error(data.error || ("HTTP " + r.status)), { status: data.status || 0 });
   return data;
 }
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -854,12 +939,12 @@ const Keep = {
 
 // Открытого проекта нет (не выбран подпроект): ни на экране, ни в памяти ничего не остаётся от прежнего
 function clearBoard() {
-  S.items = new Map(); S.rels = []; S.meta = S.fields = S.shown = null;
+  S.items = new Map(); S.rels = []; S.relBase = []; S.meta = S.fields = S.shown = null;
   S.sel = S.selRel = S.clip = null; S.multi.clear(); S.selRels.clear();
   S.boxes = new Map(); S.children = new Map(); S.visible = new Set(); S.stale = false;
   S.notice = S.overview = S.ovEdit = S.ovOpen = S.rollSkip = null;
-  S.pendings.clear(); S.titleEdit = S.descEdit = null;
-  S.undo = []; S.redo = []; S.drafts.clear(); updateHistButtons();
+  draftClear();
+  S.undo = []; S.redo = []; updateHistButtons();
   clearTimeout(G.timer); G.seq++; G.list = []; gq.value = ""; gres.innerHTML = ""; gres.hidden = true;
   if (typeof PW !== "undefined") for (const k of ["tasks", "profile"]) if (PW[k]) { PW[k].el.remove(); PW[k] = null; }
   InfoBox.closeList();
@@ -869,11 +954,17 @@ function clearBoard() {
   renderRollBar();
 }
 
-projectSel.addEventListener("change", () => {
+projectSel.addEventListener("change", async () => {
+  if (S.shown && draftDirty()) {   // сначала спросить: пока решают, открыт прежний проект
+    const next = ProjectPick.state();
+    ProjectPick.show(S.shown);
+    if (!await leaveDraft("в другой проект")) return;
+    ProjectPick.restore(next);
+  }
   if (!projectSel.value) return clearBoard();
   S.sel = null; S.clip = null;
-  S.pendings.clear(); S.titleEdit = S.descEdit = null;
-  S.undo = []; S.redo = []; S.drafts.clear(); updateHistButtons();   // история и черновики — только для своего проекта
+  draftClear();
+  S.undo = []; S.redo = []; updateHistButtons();   // история и черновики — только для своего проекта
   load();
 });
 
@@ -887,7 +978,7 @@ function setItems(board) {
     if (d.parent && !S.items.has(d.parent)) d.parent = null;
     S.items.set(d.id, d);
   }
-  for (const k of [...S.pendings.keys()]) if (!k.split(",").every(i => S.items.has(+i))) S.pendings.delete(k);
+  for (const k of [...S.pendings.keys()]) if (!S.items.has(+k)) S.pendings.delete(k);
 }
 async function load(keepNotice) {
   if (!projectSel.value) return;
@@ -932,7 +1023,7 @@ async function load(keepNotice) {
 function showBoard(board, meta, keepNotice, prev, again) {
   S.shown = projectSel.value;
   setItems(board);
-  S.rels = GanttProj.rels(board.relations);
+  draftSync(GanttProj.rels(board.relations));
   S.fields = board.fields;
   S.meta = meta;
   S.order = JSON.parse(localStorage.getItem("lazyop.order." + projectSel.value) || "{}");
@@ -947,7 +1038,7 @@ function showBoard(board, meta, keepNotice, prev, again) {
     const moved = [];
     for (const it of S.items.values()) {
       const was = prev.get(it.id);
-      if (was && was !== it.start + "|" + it.due && it.id !== keepNotice.except) {
+      if (was && was !== it.start + "|" + it.due && it.id !== keepNotice.except && !keepNotice.except?.has?.(it.id)) {
         const [s, d] = was.split("|");
         moved.push(`#${it.id} «${it.subject}»: ${datesText({ ...it, start: s === "null" ? null : s, due: d === "null" ? null : d })} → ${datesText(it)}`);
       }
@@ -1455,6 +1546,7 @@ function render() {
   } finally { rollHold(false); }
   InfoBox.update();
   renderRollBar();
+  renderDraftBar();
   if (window.refreshPersonWins) refreshPersonWins();
 }
 
@@ -1657,7 +1749,7 @@ function pplHtml(it) {
 }
 function cardClass(it) {
   return "wp" + (isSel(it.id) ? " sel" : "") + (it.status.closed ? " closed" : "") +
-    (it.milestone ? " milestone" : "") + (overdueDays(it) ? " overdue" : "") + (S.clip === it.id ? " copied" : "") + (it.draft ? " draft" : "") +
+    (it.milestone ? " milestone" : "") + (overdueDays(it) ? " overdue" : "") + (clipHas(it.id) ? " copied" : "") + (it.draft ? " draft" : "") +
     (!it.draft && daysToStart(it) ? " future" : "") + (S.pendings.has(String(it.id)) ? " unsaved" : "");
 }
 function cardHtml(it) {
@@ -1945,7 +2037,6 @@ const relSel = id => S.selRel === id || S.selRels.has(id);
 const relAny = () => S.selRel != null || S.selRels.size > 0;
 // Щелчок по стрелке или значку — выделить связь; с Ctrl — добавить или убрать из выделенных
 function clickRel(r, ev) {
-  dropGroupPend();
   S.sel = null;
   S.multi.clear();
   if (ev.ctrlKey || ev.metaKey) {
@@ -2010,7 +2101,7 @@ function renderXPorts() {
       if (!S.boxes.has(me) || !TILES.has(me)) continue;
       const tk = relKindOf(r), picked = relSel(r.id), involved = picked || r.src === S.sel || r.dst === S.sel;
       if (!want.has(me)) want.set(me, []);
-      want.get(me).push({ r, me, other, arrow, name: portName(me, other), cls: "xport" + (picked ? " on" : anySel && !involved ? " dim" : "") + " in",
+      want.get(me).push({ r, me, other, arrow, name: portName(me, other), cls: "xport" + (picked ? " on" : anySel && !involved ? " dim" : "") + (r.id < 0 ? " fresh" : "") + " in",
         color: REL_COLOR[tk] || (r.kind === "block" ? REL_COLOR.block : r.kind === "order" ? "#4291d0" : REL_COLOR.other),
         title: REL_TEXT[r.kind](relItem(r.src).subject, relItem(r.dst).subject, r.label) +
           `\n${arrow === "↗" ? "Куда" : "Откуда"}: #${other} ${relItem(other).subject}` + (farRel(r) && farProject(other) ? ` (проект «${farProject(other)}»)` : "") +
@@ -2272,7 +2363,7 @@ function renderEdges() {
     const p = document.createElementNS(NS, "path");
     p.setAttribute("d", d);
     const tk = relKindOf(r);   // duplicates / includes / requires … для цвета редкой связи
-    p.setAttribute("class", r.kind + state + (tk ? " t-" + tk : ""));
+    p.setAttribute("class", r.kind + state + (tk ? " t-" + tk : "") + (r.id < 0 ? " fresh" : ""));
     if (r.kind === "order" || r.kind === "block") p.setAttribute("marker-end", `url(#m-${r.kind})`);
     else if (r.kind === "other") p.setAttribute("marker-end", REL_COLOR[tk] ? `url(#m-${tk})` : "url(#m-other)");
     svg.appendChild(p);
@@ -2383,6 +2474,7 @@ function zoomFit() {
   if (S.gantt) return Gantt.fit();
   const c = $("#canvas"), w = $("#wrap");
   setZoom(Math.min(1, (w.clientWidth - 10) / parseFloat(c.style.width), (w.clientHeight - 10) / parseFloat(c.style.height)));
+  scrollRoom(0);
   w.scrollTo(0, 0);
 }
 $("#zIn2").onclick = () => setZoom(S.zoom * 1.2);
@@ -2780,7 +2872,7 @@ function dragEnd() {
   savePlace();
   askNest(d.movers.map(m => m.id), pv.pk || null);
   if (it.draft) { S.place[d.id] = { pk: slot.pk, x: slot.x, y: slot.y }; savePlace(); render(); }
-  else S.moveSlot = slots;
+  else S.moveSlot = [...(S.moveSlot || []), ...slots];
 }
 $("#resetOrder").onclick = () => {
   if (viewBlock()) return;
@@ -2833,7 +2925,6 @@ document.querySelectorAll(".split").forEach(sp => {
 
 // ---------- выделение ----------
 function select(id, scroll) {
-  dropGroupPend();
   S.sel = id;
   S.multi.clear();
   S.selRel = null;
@@ -2850,11 +2941,20 @@ function revealItem(id) {
     if (el) { el.classList.remove("here"); void el.offsetWidth; el.classList.add("here"); setTimeout(() => el.classList.remove("here"), 1500); }
   }, 60);
 }
+// Чтобы поле можно было прокрутить до left, справа добавляется пустое место
+function scrollRoom(left) {
+  const size = parseFloat($("#sizer").style.width) || 0;
+  $("#sizer").style.setProperty("--room", Math.max(0, Math.ceil(left + $("#wrap").clientWidth - size)) + "px");
+}
 function scrollToItem(id) {
   if (S.gantt) return Gantt.scrollTo(id);
   const b = S.boxes.get(id), w = $("#wrap");
   if (!b) return;
-  w.scrollTo({ left: b.x * S.zoom - w.clientWidth / 2 + b.w * S.zoom / 2,
+  // Середина той части поля, что не закрыта выехавшими панелями; не хватает прокрутки вправо — добавить пустого места
+  const c = Dock.cover(), wide = w.clientWidth - c.l - c.r, bw = b.w * S.zoom;
+  const left = Math.max(0, bw > wide - 40 ? b.x * S.zoom - 20 : b.x * S.zoom + bw / 2 - wide / 2);
+  if (c.l || c.r) scrollRoom(left);
+  w.scrollTo({ left,
                top: b.y * S.zoom - w.clientHeight / 3, behavior: "smooth" });
 }
 
@@ -2873,6 +2973,7 @@ function relLines(id) {
     else if (r.kind === "block") { ico = "■"; text = meSrc ? `Её надо закрыть раньше, чем ${o}` : `Закрыть можно только после ${o}`; }
     else if (r.kind === "relates") text = `Связана с ${o}`;
     else text = meSrc ? `Она ${esc(r.label)} ${o}` : `${o} ${esc(r.label)} её`;
+    if (r.id < 0) text += ` <span class="newrel">не сохранена</span>`;
     out.push(`<div class="rel ${r.kind}"><span class="ico">${ico}</span><span>${text}</span>` +
       (relKindOf(r) ? `<button class="xbtn" data-editrel="${r.id}" title="Изменить вид связи">✎</button>` : "") +
       `<button class="xbtn" data-delrel="${r.id}" title="Удалить связь (задачи останутся)">×</button></div>`);
@@ -2887,6 +2988,7 @@ document.addEventListener("click", e => {
   renderPanel();
 });
 function renderPanel() {
+  Dock.sel();   // откреплённая правая панель выезжает по выделению
   const panel = $("#panel");
   const notice = S.notice ? `<div class="confirm notice"><button class="notice-x" data-close-notice title="Закрыть уведомление">×</button><b>${esc(S.notice.title)}</b>${S.notice.lines.map(l => `<div class="explain">${esc(l)}</div>`).join("")}</div>` : "";
   if (S.multi.size >= 2) return renderMultiPanel(notice);
@@ -2940,18 +3042,26 @@ function renderPanel() {
     (kids.length ? `<div class="line">Внутри неё: ${kids.map(k => `<span class="lnk" data-go="${k.id}">${esc(k.subject)}</span>`).join(", ")}</div>` : "") +
     `<h4>Связи <button class="xbtn" data-act="addrel" title="Связать с другой задачей, в том числе из другого проекта">+ добавить</button></h4>${relLines(it.id)}` +
     descBlock(it) +
-    (S.clip ? `<p class="explain">В буфере: #${S.clip} ${esc(S.items.get(S.clip)?.subject)} — Ctrl+V вставит копию.</p>` : "");
+    clipNote();
   bindPanel();
 }
 
 // Название: как описание — «✎» у заголовка, поле прямо в панели, черновик в S.titleEdit.
 function titleBlock(it) {
   const ed = S.titleEdit && S.titleEdit.id === it.id ? S.titleEdit : null;
+  const p = pendOf(it.id)?.get("subject");
   if (ed) return `<input id="titleEd" class="title-ed" maxlength="255" value="${esc(ed.text)}" placeholder="Название">` +
     `<div class="btns"><button class="primary" data-act="titleSave">Сохранить в OpenProject</button>` +
     `<button data-act="titleCancel">Отмена</button></div><div class="explain">Enter — сохранить, Esc — отмена.</div>`;
   const edit = S.view ? "" : `<button class="xbtn" data-act="titleEdit" title="Изменить название">✎ изменить</button>`;
-  return `<h2>${esc(it.subject)}${edit}</h2>`;
+  return `<h2>${p ? `<span class="pv-new">${esc(p.value)}</span>` : esc(it.subject)}${edit}</h2>`;
+}
+const descShown = it => { const v = pendOf(it.id)?.get("description")?.vals(it); return v ? v.after.description : it.description || ""; };
+// Открытое поле названия или описания — сразу правка в черновике: при переходе к другой задаче не теряется
+function partText(key, text) {
+  if (key === "subject") return partField("subject", "Название", text.trim(), text.trim() || "пусто", x => x.subject);
+  text = text.replace(/\s+$/, "");
+  return { ...partField("description", "Описание", text, text ? "изменено" : "стереть", x => x.description || ""), was: null };
 }
 // Описание: текст и «Изменить»; при правке — поле прямо в панели. Черновик правки живёт в S.descEdit,
 // чтобы перерисовка панели его не стёрла.
@@ -2963,163 +3073,19 @@ function descBlock(it) {
   if (it.draft) return "";
   const edit = S.view ? "" : ` <button class="xbtn" data-act="descEdit" title="Изменить описание">✎ изменить</button>`;
   return `<h4>Описание${edit}</h4>` +
-    (it.description ? `<div class="desc">${esc(it.description)}</div>` : `<div class="muted">Описания нет.</div>`);
+    (descShown(it) ? `<div class="desc">${esc(descShown(it))}</div>` : `<div class="muted">Описания нет.</div>`);
 }
 // ---------- несколько выделенных (Ctrl+щелчок) ----------
 function multiIds() { return [...S.multi].filter(i => S.items.has(i)); }
 function toggleMulti(id) {
   const it = S.items.get(id);
   if (!it || it.draft) return select(id);
-  dropGroupPend();
   if (!S.multi.size && S.sel && S.sel !== id && !S.items.get(S.sel)?.draft) S.multi.add(S.sel);
   if (S.multi.has(id)) S.multi.delete(id); else S.multi.add(id);
   S.selRel = null;
   if (S.multi.size === 1) { S.sel = [...S.multi][0]; S.multi.clear(); }
   else S.sel = null;
   render();
-}
-// ---------- несохранённые правки (1.12.2) ----------
-// Правки копятся списком и уходят одной кнопкой «Сохранить в OpenProject», одним запросом на задачу (/api/set_all).
-// S.pendings: "13" (или "13,14" для группы) → Map(ключ поля → правка). Правка:
-// { key, group: fields|dates|people|parent, name, will, was(it), vals(it) → {before, after} | null, note }.
-// vals считается от текущих данных задачи, поэтому после «Обновить» правка остаётся верной; у одной задачи
-// правки живут и после снятия выделения (точка на плитке), у группы — пока не сменили выделение.
-S.pendings = new Map();
-const scopeIds = () => S.multi.size >= 2 ? multiIds() : S.sel ? [S.sel] : [];
-const pend = ids => S.pendings.get(ids.join(","));
-function putPart(ids, part, quiet) {
-  const k = ids.join(","), m = S.pendings.get(k) || new Map();
-  if (ids.some(i => part.vals(S.items.get(i)))) m.set(part.key, part);
-  else m.delete(part.key);   // вернули прежнее значение — менять нечего
-  if (m.size) S.pendings.set(k, m); else S.pendings.delete(k);
-  if (quiet) return;
-  if (part.group === "people") return render();   // имена видны и на плитке
-  renderPanel(); markUnsaved();
-}
-function dropGroupPend() {
-  let n = 0;
-  for (const k of [...S.pendings.keys()]) if (k.includes(",")) { S.pendings.delete(k); n++; for (const i of k.split(",")) paintPct(+i); }
-  if (n) toast("Несохранённые правки группы сброшены: изменилось выделение.");
-}
-function markUnsaved() {
-  if (S.gantt) return Gantt.draw();
-  for (const el of document.querySelectorAll("#canvas .wp, #canvas .frame")) el.classList.toggle("unsaved", S.pendings.has(el.dataset.id));
-  rollPaint();
-}
-// Открытые поля «Название» и «Описание» — тоже правки: уходят вместе с остальными
-function editorParts(ids) {
-  const out = [];
-  if (ids.length !== 1) return out;
-  const it = S.items.get(ids[0]), te = S.titleEdit, de = S.descEdit;
-  if (te && te.id === it.id && te.text.trim() !== it.subject) out.push({ ...partField("subject", "Название", te.text.trim(), te.text.trim(), x => x.subject), editor: "titleEdit" });
-  if (de && de.id === it.id) {
-    const text = de.text.replace(/\s+$/, "");
-    if (text !== (it.description || "")) out.push({ ...partField("description", "Описание", text, text ? "изменено" : "стереть", x => x.description || ""), was: null, editor: "descEdit" });
-  }
-  return out;
-}
-const allParts = ids => [...(pend(ids)?.values() || []), ...editorParts(ids)];
-function pendHtml(ids) {
-  if (!pend(ids)) return "";   // одно только открытое поле: у него своя кнопка
-  const one = ids.length === 1 ? S.items.get(ids[0]) : null, parts = allParts(ids);
-  const row = p => {
-    const n = ids.filter(i => p.vals(S.items.get(i))).length;
-    return `<div class="pend-row"><span>${esc(p.name)}: ` + (one ? (p.was ? `${esc(p.was(one))} → ` : "") + `<b>${esc(p.will)}</b>`
-      : `<b>${esc(p.will)}</b> <span class="muted">(изменится у ${n} из ${ids.length})</span>`) +
-      `</span><button class="xbtn" data-pend="drop" data-key="${esc(p.key)}" title="Убрать эту правку">×</button></div>`;
-  };
-  const notes = [...new Set(parts.map(p => p.note).filter(Boolean))];
-  return `<div class="confirm"><b>Не сохранено в OpenProject</b>${parts.map(row).join("")}${rollPendHtml(ids)}` +
-    notes.map(n => `<div class="explain">${esc(n)}</div>`).join("") +
-    `<div class="btns"><button class="primary" data-pend="save">Сохранить в OpenProject</button><button data-pend="cancel">Отмена</button></div></div>`;
-}
-const pendBox = ids => `<div id="pendBox">${pendHtml(ids)}</div>`;
-// Обновить только список, не трогая остальную панель (курсор в поле, перетаскивание полосы %)
-function refreshPend() { const b = $("#pendBox"); if (b) b.innerHTML = pendHtml(scopeIds()); markUnsaved(); }
-$("#panel").addEventListener("click", e => {
-  const b = e.target.closest("[data-pend]");
-  if (!b || savingPend) return;
-  const what = b.dataset.pend, ids = scopeIds();
-  if (what === "save") return void (viewBlock() || savePending(b));
-  const m = pend(ids), key = what === "drop" ? b.dataset.key : null;
-  const people = [...(m?.values() || [])].some(p => p.group === "people" && (!key || p.key === key));
-  if (!key || key === "parent") S.moveSlot = null;
-  if (!key || key === "subject") S.titleEdit = null;
-  if (!key || (key === "description" && ids.length === 1)) S.descEdit = null;
-  if (key) m?.delete(key);
-  if (!key || !m?.size) S.pendings.delete(ids.join(","));
-  if (people) return render();
-  for (const i of ids) paintPct(i);
-  renderPanel();
-  markUnsaved();
-});
-let savingPend = false;
-async function savePending(btn) {
-  const ids = scopeIds(), parts = allParts(ids), one = ids.length === 1 ? S.items.get(ids[0]) : null;
-  if (savingPend || !ids.length) return;
-  if (parts.some(p => p.key === "subject" && !p.will)) return toast("Название не может быть пустым.", true);
-  const jobs = [];
-  for (const id of ids) {
-    const before = {}, after = {};
-    for (const p of parts) {
-      const v = p.vals(S.items.get(id));
-      if (!v) continue;
-      before[p.group] = { ...before[p.group], ...v.before };
-      after[p.group] = { ...after[p.group], ...v.after };
-    }
-    if (Object.keys(after).length) jobs.push({ id, before, after });
-  }
-  const names = parts.map(p => p.name.toLowerCase()).join(", ");
-  // Убираем только отправленное: за время запроса могли поправить что-то ещё
-  const clear = () => {
-    const m = pend(ids);
-    for (const p of parts) if (m?.get(p.key) === p) m.delete(p.key);
-    if (m && !m.size) S.pendings.delete(ids.join(","));
-    for (const k of ["titleEdit", "descEdit"]) {
-      const sent = parts.find(p => p.editor === k), ed = S[k];
-      if (one && ed && ed.id === one.id && (!sent || sent.value === (k === "titleEdit" ? ed.text.trim() : ed.text.replace(/\s+$/, "")))) S[k] = null;
-    }
-  };
-  if (!jobs.length) { clear(); renderPanel(); markUnsaved(); return; }
-  savingPend = true;
-  if (btn) btn.disabled = true;
-  const ok = [], bad = [], prev = datesSnap(), chain = rollChain(ids);
-  try {
-    for (const j of jobs) {
-      try {
-        const was = S.items.get(j.id).percentDone || 0, res = await applyChange(j, j.after);
-        // При закрытии OpenProject сам ставит 100% — для Ctrl+Z запоминаем прежний %
-        if (j.after.fields?.status && j.after.fields.percentDone === undefined && res.item && (res.item.percentDone || 0) !== was) j.before.fields.percentDone = was;
-        ok.push(j);
-      }
-      catch (e) { bad.push({ id: j.id, msg: e.message }); }
-    }
-    if (!ok.length) {
-      const msg = one ? bad[0].msg : bad.map(b => `#${b.id} «${S.items.get(b.id)?.subject}»: ${b.msg}`).join("; ");
-      return toast("Не сохранено: " + msg + (/lock|conflict|409|meantime/i.test(msg)
-        ? ". Задачу изменили в OpenProject — нажмите «Обновить», ваши правки останутся." : ""), true, 9000);
-    }
-    clear();
-    // Перенесли перетаскиванием — плитка встаёт туда, куда её отпустили
-    // (y чуть меньше: при равной высоте перенесённая плитка встаёт первой, соседи уступают)
-    const landed = (S.moveSlot || []).filter(m => ok.some(j => j.id === m.id && j.after.parent));
-    for (const m of landed) S.place[m.id] = { pk: m.pk, x: m.x, y: m.y - 1 };
-    if (landed.length) { savePlace(); S.moveSlot = null; }
-    // % родителей — прежних и новых (после переноса)
-    for (const j of ok) if (j.after.parent) for (const i of [j.after.parent.parent, ...rollChain([j.after.parent.parent])]) if (i) chain.add(i);
-    const roll = await rollSave(chain), rolled = rollDoneText(roll);
-    pushHistory(one && !roll.done.length ? { ...ok[0], label: `${names} «${one.subject}»` }
-      : { label: one ? `${names} «${one.subject}»` : `${names} у ${ok.length} задач`, run: async back => {
-          for (const j of ok) await applyChange(j, back ? j.before : j.after);
-          return rollStep(roll.done, back);
-        } });
-    if (bad.length) toast(`Сохранено у ${ok.length} из ${jobs.length}. Не сохранено: ` + bad.map(b => `#${b.id} «${S.items.get(b.id)?.subject}»: ${b.msg}`).join("; ") + rolled, true, 12000);
-    else toast(`Сохранено в OpenProject${one ? "" : ` у ${ok.length} задач`}: ${names}.` + rolled, !!roll.bad.length, roll.bad.length ? 12000 : rolled ? 6000 : 3500);
-    await load({ except: one ? one.id : null, prev });
-  } finally {
-    savingPend = false;
-    if (btn) btn.disabled = false;
-  }
 }
 // Заготовки правок — одни и те же для одной задачи и для группы
 function partField(key, name, value, will, now) {
@@ -3157,8 +3123,17 @@ function renderMultiPanel(notice) {
   const same = f => its.every(x => f(x) === f(its[0])) ? f(its[0]) : null;
   const ro = S.view;
   // Выбрали значение, но ещё не сохранили — на кнопке «было → станет»
-  const pv = (key, now) => pend(ids)?.get(key)
-    ? `<span class="muted">${esc(now || "разные")} →</span> <b class="pv-new">${esc(pend(ids).get(key).will)}</b>` : `<b>${esc(now || "разные")}</b>`;
+  // У каждой задачи — как станет после сохранения; не совпало — «разные»
+  const pv = (key, f) => {
+    const now = same(f), will = same(x => pendOf(x.id)?.get(key)?.will ?? f(x));
+    return pend(ids)?.has(key) ? `<span class="muted">${esc(now || "разные")} →</span> <b class="pv-new">${esc(will || "разные")}</b>` : `<b>${esc(now || "разные")}</b>`;
+  };
+  const people = (list, role) => {
+    const all = its.map(x => shownPeople(x, list)), key = l => l.map(p => p.href).sort().join();
+    const eq = all.every(l => key(l) === key(all[0]));
+    return `<div class="explain">${esc(fieldsOf(ids[0])[role])}</div><button class="pchoose" data-act="${list}" title="Выбранные люди заменят прежних у всех ${ids.length}">` +
+      (!eq ? `<span class="muted">разные ${role === "assignee" ? "исполнители" : "проверяющие"}</span>` : all[0].length ? all[0].map(personChip).join("") : '<span class="muted">никого</span>') + `<span class="arr">▾</span></button>`;
+  };
   panel.innerHTML = notice +
     `<h2>Выбрано: ${ids.length}</h2>` +
     `<div class="mchips">${its.map(x => `<span class="mchip" title="#${x.id} ${esc(x.subject)}"><span>${esc(x.subject)}</span>` +
@@ -3167,17 +3142,17 @@ function renderMultiPanel(notice) {
     pendBox(ids) +
     (ro ? `<p class="explain">Включён режим просмотра: групповая правка выключена.</p>` :
       `<div class="pickrow">` +
-        `<button class="pick" data-act="mStatus"><span class="lbl">Статус</span>${pv("status", same(x => x.status.name))} ▾</button>` +
-        `<button class="pick" data-act="mPriority"><span class="lbl">Приоритет</span>${pv("priority", same(x => x.priority))} ▾</button>` +
+        `<button class="pick" data-act="mStatus"><span class="lbl">Статус</span>${pv("status", x => x.status.name)} ▾</button>` +
+        `<button class="pick" data-act="mPriority"><span class="lbl">Приоритет</span>${pv("priority", x => x.priority)} ▾</button>` +
       `</div>` +
-      `<h4>Сроки</h4><button class="pchoose dchoose" data-act="mDates"><span>${pend(ids)?.get("dates") ? pv("dates", same(x => datesText(x))) : esc(same(x => datesText(x)) || "разные")}</span><span class="arr">▾</span></button>`) +
+      `<h4>Сроки</h4><button class="pchoose dchoose" data-act="mDates"><span>${pend(ids)?.has("dates") ? pv("dates", datesText) : esc(same(datesText) || "разные")}</span><span class="arr">▾</span></button>`) +
     pctBlock(ids) +
+    `<h4>Люди</h4>${people("assignees", "assignee")}${people("reviewers", "reviewer")}` +
     (ro ? "" :
       `<h4>Описание</h4><textarea id="mDesc" class="desc-ed" rows="5" placeholder="Текст для всех выбранных (Markdown)">${esc(S.mDesc.text)}</textarea>` +
       `<div class="set-row"><label><input type="radio" name="mdm" value="append" data-desc-mode ${S.mDesc.mode !== "replace" ? "checked" : ""}> дописать в конец</label>` +
       `<label><input type="radio" name="mdm" value="replace" data-desc-mode ${S.mDesc.mode === "replace" ? "checked" : ""}> заменить</label></div>` +
-      `<div class="btns"><button data-act="mDescApply">Применить описание…</button></div>` +
-      `<p class="explain">Исполнителей и проверяющих у нескольких задач сразу не меняем — у каждой свои.</p>`);
+      `<div class="btns"><button data-act="mDescApply">Применить описание…</button></div>`);
   bindPanel();
 }
 
@@ -3210,7 +3185,7 @@ function pctBlock(ids) {
 function pctShown(it) {
   const roll = rollShown().get(it.id);
   if (roll !== undefined) return roll;   // считается по вложенным
-  const p = (S.multi.has(it.id) && pend(multiIds())?.get("percentDone")) || S.pendings.get(String(it.id))?.get("percentDone");
+  const p = pendOf(it.id)?.get("percentDone");
   return p ? p.value : it.percentDone || 0;
 }
 // Нарисовать значение на плитке, не перерисовывая схему
@@ -3370,7 +3345,7 @@ function renderOverview(notice) {
       }).join("");
   }
   panel.innerHTML = notice + body +
-    (S.clip ? `<p class="explain">В буфере: #${S.clip} ${esc(S.items.get(S.clip)?.subject)}</p>` : "");
+    clipNote();
   bindPanel();
 }
 
@@ -3378,7 +3353,7 @@ function renderOverview(notice) {
 const HELP_HTML = `<table class="help-table"><tbody>
   <tr><th>Значок «!» слева вверху</th><td>Окно «О проекте» над списком: сколько задач и сколько закрыто (кольцо, по типам или по статусам). Нажмите на раздел или «Просрочено» — рядом откроется список задач, щелчок по строке ведёт к задаче на схеме. Глазик у типа убирает этот тип из списка слева; схема не меняется. Окно закрыто — список полный.</td><td class="hq">${window.LazyOPsetHelp.q("hw-info")}</td></tr>
   <tr><th>Диаграмма Ганта</th><td>Раздел в первом списке шапки: сроки тех же задач полосами по календарю. Своя инструкция и настройки — в ⚙ того раздела.</td><td class="hq">${window.LazyOPsetHelp.q("hw-gantt")}</td></tr>
-  <tr><th>Ctrl+щелчок по задачам</th><td>Выбрать несколько и поменять у всех статус, приоритет, сроки, описание, % завершения. Потяните любую из выбранных — переедут все вместе.</td><td class="hq">${window.LazyOPsetHelp.q("hw-multi")}</td></tr>
+  <tr><th>Ctrl+щелчок по задачам</th><td>Выбрать несколько и поменять у всех статус, приоритет, сроки, людей, описание, % завершения. Потяните любую из выбранных — переедут все вместе.</td><td class="hq">${window.LazyOPsetHelp.q("hw-multi")}</td></tr>
   <tr><th>% завершения</th><td>В панели задачи: колесо мыши (шаг — выше, с Shift — 1%), щелчок или протяжка по полосе, стрелки ← →.</td><td class="hq">${window.LazyOPsetHelp.q("hw-pct")}</td></tr>
   <tr><th>Синяя точка у края плитки</th><td>Потяните к другой задаче — появится стрелка (связь). С Ctrl — к нескольким задачам.</td><td class="hq">${window.LazyOPsetHelp.q("hw-dot")}</td></tr>
   <tr><th>«+ добавить» у «Связи» в панели</th><td>Связать задачу или фазу с другой: из списка, по названию или номеру, хоть из другого проекта. ✎ меняет вид связи, × удаляет.</td><td class="hq">${window.LazyOPsetHelp.q("hw-rel")}</td></tr>
@@ -3390,12 +3365,14 @@ const HELP_HTML = `<table class="help-table"><tbody>
   <tr><th>Задачу внутрь другой задачи</th><td>Потяните плитку и подержите над серединой другой задачи, пока не появится «вложить сюда». С зажатым Shift — сразу, и соседи не разъезжаются. Или правой кнопкой по задаче: «Создать подзадачу», «Вложить задачу…» (выбрать из списка, можно несколько), «Вложить вырезанное».</td><td class="hq">${window.LazyOPsetHelp.q("hw-nest")}</td></tr>
   <tr><th>Правая кнопка мыши</th><td>Меню: создать фазу, задачу, точку, мероприятие; копировать, вырезать, удалить.</td><td class="hq">${window.LazyOPsetHelp.q("hw-menu")}</td></tr>
   <tr><th>Delete</th><td>Удалить выделенную задачу (с подтверждением).</td><td class="hq">${window.LazyOPsetHelp.q("hw-del")}</td></tr>
-  <tr><th>Ctrl+X, затем Ctrl+V</th><td>Перенести выделенную задачу в выделенную фазу.</td><td class="hq">${window.LazyOPsetHelp.q("hw-cut")}</td></tr>
-  <tr><th>Ctrl+C, затем Ctrl+V</th><td>Копия задачи в выделенной фазе (номер новый).</td><td class="hq">${window.LazyOPsetHelp.q("hw-copy")}</td></tr>
-  <tr><th>Ctrl+Z / Ctrl+Y</th><td>Отменить / повторить.</td><td class="hq">${window.LazyOPsetHelp.q("hw-undo")}</td></tr>
+  <tr><th>Полоса «Не сохранено» внизу</th><td>Все правки, связи и новые задачи ждут здесь, пока вы не нажмёте «Сохранить всё». Щелчок по «Не сохранено» — список, × убирает одну правку, «Отменить всё» — все. Если сервер что-то не принял, остальное сохранится, а отказ останется в списке с причиной.</td><td class="hq">${window.LazyOPsetHelp.q("hw-draft")}</td></tr>
+  <tr><th>Ctrl+X, затем Ctrl+V</th><td>Перенести выделенные задачи (одну или несколько) в выделенную фазу.</td><td class="hq">${window.LazyOPsetHelp.q("hw-cut")}</td></tr>
+  <tr><th>Ctrl+C, затем Ctrl+V</th><td>Копия в выделенной фазе, номера новые. Можно копировать несколько задач сразу и фазу вместе с вложенными: в окне у каждой копии свои название, сроки и люди, связи между копиями — внизу, наведите на вид связи — покажет, что он значит.</td><td class="hq">${window.LazyOPsetHelp.q("hw-copy")}</td></tr>
+  <tr><th>Ctrl+Z / Ctrl+Y</th><td>Отменить / повторить: и правку в черновике, и целиком последнее сохранение.</td><td class="hq">${window.LazyOPsetHelp.q("hw-undo")}</td></tr>
   <tr><th>Колесо мыши</th><td>Прокрутка схемы, с Shift — вбок.</td><td class="hq">${window.LazyOPsetHelp.q("hw-wheel")}</td></tr>
   <tr><th>Ctrl+колесо, зажатое колесо и мышь вперёд/назад</th><td>Масштаб.</td><td class="hq">${window.LazyOPsetHelp.q("hw-zoom")}</td></tr>
   <tr><th>Перетаскивание пустого места</th><td>Сдвинуть схему.</td><td class="hq">${window.LazyOPsetHelp.q("hw-pan")}</td></tr>
+  <tr><th>Скрепка вверху боковой панели</th><td>Закреплена — панель на месте. Нажмите на скрепку: панель будет уезжать за край. Вернуть её на время — упереть курсор в край окна, а правая выезжает сама и остаётся, пока задача выделена.</td><td class="hq">${window.LazyOPsetHelp.q("hw-dock")}</td></tr>
   <tr><th>Режим просмотра</th><td>Ничего не двигается и не меняется в OpenProject.</td><td class="hq">${window.LazyOPsetHelp.q("hw-ro")}</td></tr>
 </tbody></table>`;
 // Своя «Инструкция» диаграммы Ганта; сцены hg-… — в howto.js
@@ -3405,7 +3382,7 @@ const GANTT_HELP = () => `<table class="help-table"><tbody>` + [
   ["pan", "Прокрутка и сдвиг", "Колесо — вверх и вниз, с Shift — вбок. Ещё можно тянуть пустое место мышью в любую сторону."],
   ["pct", "Процент на полосе", "Закрашенная часть и число в середине — % завершения. На короткой полосе число не помещается: оно в подсказке. Убрать число — в ⚙."],
   ["bar", "Полоса и её края", "Потяните полосу — сдвинутся обе даты. Потяните край — только начало или окончание."],
-  ["save", "Несохранённый перенос", "Старое место остаётся пунктиром. В OpenProject — только по «Сохранить в OpenProject», «Отмена» возвращает как было."],
+  ["save", "Несохранённый перенос", "Старое место остаётся пунктиром. Правки ждут в полосе «Не сохранено» внизу, в OpenProject уходят по «Сохранить всё». × в её списке убирает одну правку."],
   ["undo", "Ctrl+Z / Ctrl+Y", "Отменить и повторить."],
   ["auto", "Даты от OpenProject", "У фазы с режимом «даты по задачам» сроки считает OpenProject: полосу не потянуть. «Закрепить даты» — в панели справа."],
   ["scope", "Скобка и цвета", "Скобка под полосой — охват вложенных задач, красная — они выходят за сроки. Красная обводка — просрочка, серая полоса — закрыта."],
@@ -3413,8 +3390,9 @@ const GANTT_HELP = () => `<table class="help-table"><tbody>` + [
   ["rel", "«+ добавить» у «Связи»", "В панели задачи справа: связать с другой из списка, по названию или номеру, хоть из другого проекта. ✎ меняет вид связи, × удаляет."],
   ["projects", "Включить проекты", "Кнопка слева от «закрытые»: задачи нескольких проектов на одном поле, в том же порядке, что в списке. Правка уходит в проект задачи; переносить задачи между проектами нельзя."],
   ["info", "Значок «!» и глазики", "«О проекте» полосой сверху. Глазик у типа убирает его строки и полосы, пока окно открыто."],
-  ["multi", "Ctrl+щелчок", "Выбрать несколько задач и поменять у всех статус, приоритет, сроки, %."],
+  ["multi", "Ctrl+щелчок", "Выбрать несколько задач и поменять у всех статус, приоритет, сроки, людей, %. Ctrl+C и Ctrl+V скопируют их все."],
   ["menu", "Правая кнопка мыши", "По задаче — её меню, по пустому месту — создать новую."],
+  ["dock", "Скрепка вверху боковой панели", "Закреплена — панель на месте. Нажмите на скрепку: панель будет уезжать за край. Вернуть её на время — упереть курсор в край окна, а правая выезжает сама и остаётся, пока задача выделена. Слева — список задач."],
   ["ro", "Режим просмотра", "Полосы не двигаются, в OpenProject ничего не меняется."],
 ].map(r => hgRow(...r)).join("") + `</tbody></table>`;
 
@@ -3542,12 +3520,12 @@ async function openSettings(showHelp) {
       if (d.error) st.innerHTML = `<div>${window.LazyOPupdate.errorHtml(d.error)}</div>`;
       else if (!d.newer) st.textContent = `Обновлений нет, у вас последняя версия (${d.current}).`;
       else {
-        st.innerHTML = `<span>Вышла версия <b>${esc(d.latest)}</b></span>` + (d.asset
-          ? `<button type="button" class="primary">Скачать и установить</button>`
+        // Скачивание и «Установить» — в полосе под шапкой
+        st.innerHTML = `<span>Вышла версия <b>${esc(d.latest)}</b>.${d.asset ? " Установка — в полосе под шапкой." : ""}</span>` + (d.asset
+          ? `<button type="button" class="primary">К полосе</button>`
           : `<a href="${esc(d.page)}" target="_blank" rel="noopener">Открыть страницу релиза</a>`);
-        // Ход скачивания — в полосе под шапкой
         const go = st.querySelector("button");
-        if (go) go.onclick = () => { close(); window.LazyOPupdate.install(); };
+        if (go) go.onclick = close;
       }
     } catch (err) { st.innerHTML = `<span class="err">Не удалось проверить: ${esc(err.message || err)}</span>`; }
     b.disabled = false;
@@ -3580,7 +3558,7 @@ function bindPanel() {
   }));
   const te = panel.querySelector("#titleEd");
   if (te) {
-    te.addEventListener("input", () => { S.titleEdit.text = te.value; refreshPend(); });
+    te.addEventListener("input", () => { S.titleEdit.text = te.value; putPart([S.titleEdit.id], partText("subject", te.value), true); refreshPend(); });
     te.addEventListener("keydown", e => {
       if (e.key === "Enter") { e.preventDefault(); ACTIONS.titleSave(panel.querySelector('[data-act="titleSave"]')); }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ACTIONS.titleCancel(); }
@@ -3589,7 +3567,7 @@ function bindPanel() {
   }
   const de = panel.querySelector("#descEd");
   if (de) {
-    de.addEventListener("input", () => { S.descEdit.text = de.value; refreshPend(); });
+    de.addEventListener("input", () => { S.descEdit.text = de.value; putPart([S.descEdit.id], partText("description", de.value), true); refreshPend(); });
     de.addEventListener("keydown", e => {
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ACTIONS.descSave(panel.querySelector('[data-act="descSave"]')); }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); ACTIONS.descCancel(); }
@@ -3744,18 +3722,18 @@ const ACTIONS = {
   },
   titleEdit() {
     const it = S.items.get(S.sel);
-    S.titleEdit = { id: it.id, text: it.subject || "" };
+    S.titleEdit = { id: it.id, text: pendOf(it.id)?.get("subject")?.value ?? it.subject ?? "" };
     renderPanel();
   },
-  titleCancel() { S.titleEdit = null; renderPanel(); },
-  titleSave(btn) { return savePending(btn); },
+  titleCancel() { const id = S.titleEdit.id; S.titleEdit = null; if (pendOf(id)?.has("subject")) dropParts([id], "subject"); renderPanel(); markUnsaved(); },
+  titleSave() { S.titleEdit = null; return draftDirty() ? saveAll() : renderPanel(); },
   descEdit() {
     const it = S.items.get(S.sel);
-    S.descEdit = { id: it.id, text: it.description || "" };
+    S.descEdit = { id: it.id, text: descShown(it) };
     renderPanel();
   },
-  descCancel() { S.descEdit = null; renderPanel(); },
-  descSave(btn) { return savePending(btn); },
+  descCancel() { const id = S.descEdit.id; S.descEdit = null; if (pendOf(id)?.has("description")) dropParts([id], "description"); renderPanel(); markUnsaved(); },
+  descSave() { S.descEdit = null; return draftDirty() ? saveAll() : renderPanel(); },
   unparent() { askMove(S.sel, null); },
   copy() { copySel(); },
   paste() { pasteSel(); },
@@ -3790,13 +3768,16 @@ function choicePopover(anchor, { title, note, items, current, onPick }) {
   setTimeout(() => { document.addEventListener("mousedown", outside, true); document.addEventListener("keydown", key, true); });
 }
 
+// Одна задача или все выделенные (1.19.0): у нескольких выбранные люди заменяют прежних, были те или нет
 function editPeople(btn, fieldKey, listKey) {
-  const it = S.items.get(S.sel);
-  const fields = fieldsOf(it.id);
+  const ids = scopeIds(), its = ids.map(i => S.items.get(i)), name = fieldsOf(ids[0])[fieldKey];
+  const lists = its.map(it => shownPeople(it, listKey).map(p => p.href)), key = l => [...l].sort().join();
+  const eq = lists.every(l => key(l) === key(lists[0]));
   peoplePopover(btn, {
-    title: fields[fieldKey], multi: metaOf(it.id).fields[fieldKey].multi, pid: pidOf(it.id),
-    selected: pend([it.id])?.get(listKey)?.hrefs || it[listKey].map(p => p.href),
-    onDone: hrefs => putPart([it.id], partPeople(listKey, fields[fieldKey], hrefs)),
+    title: name, multi: ids.every(i => metaOf(i).fields[fieldKey].multi), pid: pidOf(ids[0]), pids: [...new Set(ids.map(pidOf))],
+    note: ids.length > 1 ? `Выбранные люди заменят прежних у всех ${ids.length}.` + (eq ? "" : " Сейчас у задач люди разные.") : "",
+    selected: eq ? lists[0] : [], touch: !eq,
+    onDone: hrefs => putPart(ids, partPeople(listKey, name, hrefs)),
   });
 }
 
@@ -3827,12 +3808,14 @@ function matchName(name, q) {
 }
 
 // Выпадающий список людей под кнопкой: галочки, аватарки, поиск. Только участники выбранного проекта.
-function peoplePopover(anchor, { title, multi, selected, onDone, pid = +projectSel.value }) {
-  const meta = GanttProj.meta(pid);
+// pids — задачи из нескольких проектов: показываем только тех, кто состоит во всех. touch — «Готово» без выбора ничего не меняет
+function peoplePopover(anchor, { title, multi, selected, onDone, pid = +projectSel.value, pids = [pid], note = "", touch = false }) {
+  const meta = GanttProj.meta(pid), others = pids.filter(p => p !== pid).map(p => new Set(GanttProj.meta(p).users.map(userHref)));
+  let touched = !touch;
   document.querySelector(".pp")?.remove();
   const chosen = new Set(selected);
   const known = allPeople();
-  const users = meta.users.map(u => ({ href: userHref(u), name: u.name + (u.kind === "Group" ? " (группа)" : "") }));
+  const users = meta.users.filter(u => others.every(o => o.has(userHref(u)))).map(u => ({ href: userHref(u), name: u.name + (u.kind === "Group" ? " (группа)" : "") }));
   // Уже стоящие в задаче, но не состоящие в проекте — тоже показываем, чтобы их можно было снять
   for (const h of selected) if (!users.some(u => u.href === h)) users.push({ href: h, name: (known.get(h) || h) + " (не в проекте)" });
   users.sort((a, b) => a.name.localeCompare(b.name));
@@ -3841,7 +3824,8 @@ function peoplePopover(anchor, { title, multi, selected, onDone, pid = +projectS
   box.className = "pp";
   const projName = ProjectPick.name(pid);
   box.innerHTML = `<div class="pp-title">${esc(title)}</div>` +
-    `<div class="explain">${multi ? "Отметьте галочками нужных людей." : "Выберите одного человека."} Только участники проекта «${esc(projName)}».</div>` +
+    `<div class="explain">${multi ? "Отметьте галочками нужных людей." : "Выберите одного человека."} ${others.length ? "Только те, кто состоит во всех проектах выбранных задач." : `Только участники проекта «${esc(projName)}».`}</div>` +
+    (note ? `<div class="explain"><b>${esc(note)}</b></div>` : "") +
     (meta.usersNote ? `<div class="explain" style="color:var(--od, #e5484d)">${esc(meta.usersNote)}</div>` : "") +
     `<input type="text" placeholder="Поиск: фамилия, можно по-русски">` +
     `<div class="pp-list"></div>` +
@@ -3856,6 +3840,7 @@ function peoplePopover(anchor, { title, multi, selected, onDone, pid = +projectS
       l.className = chosen.has(u.href) ? "on" : "";
       l.innerHTML = `<input type="checkbox" ${chosen.has(u.href) ? "checked" : ""}>${avatarHtml(u.href, u.name, 26)}<span>${esc(u.name)}</span>`;
       l.querySelector("input").onchange = e => {
+        touched = true;
         if (!multi) chosen.clear();
         if (e.target.checked) chosen.add(u.href); else chosen.delete(u.href);
         if (!multi) draw(); else { l.className = e.target.checked ? "on" : ""; count(); }
@@ -3877,7 +3862,7 @@ function peoplePopover(anchor, { title, multi, selected, onDone, pid = +projectS
     box.remove();
     document.removeEventListener("mousedown", outside, true);
     document.removeEventListener("keydown", key, true);
-    if (ok) onDone([...chosen]);
+    if (ok && touched) onDone([...chosen]);
   };
   const outside = e => { if (!box.contains(e.target)) finish(false); };
   const key = e => {
@@ -3916,7 +3901,7 @@ function newDraft(type, parent, point, assignees = [], pid = 0) {
     S.place[id] = { pk, x: snap(point.x - ox - 20), y: snap(point.y - oy - 14) };
     savePlace();
   }
-  pushHistory({ local: true, label: `черновик «${d.subject}»`,
+  pushHistory({ local: true, draftId: id, label: `черновик «${d.subject}»`,
                 undoLocal: () => removeDraft(id), redoLocal: () => restoreDraft(d) });
   select(id, !point);   // создан там, где нажали, — схему не двигаем
   setTimeout(() => { const i = $("#dSubject"); if (i) { i.focus({ preventScroll: true }); i.select(); } }, 200);
@@ -3935,7 +3920,7 @@ function restoreDraft(d) {
 function dropDraft(id) {
   const d = S.drafts.get(id);
   removeDraft(id);
-  if (d) pushHistory({ local: true, label: `удаление черновика «${d.subject}»`,
+  if (d) pushHistory({ local: true, draftId: id, label: `удаление черновика «${d.subject}»`,
                        undoLocal: () => restoreDraft(d), redoLocal: () => removeDraft(id) });
   render();
 }
@@ -4059,20 +4044,14 @@ function renderDraftPanel(it) {
   $("#dRev").onclick = e => pick(e.currentTarget, "reviewer", "reviewers");
   $("#dDrop").onclick = () => dropDraft(it.id);
   $("#dCreate").onclick = async e => {
+    if (savingPend || viewBlock()) return;
     if (!it.subject.trim()) { $("#dSubject").focus(); return toast("Введите название.", true); }
     e.target.disabled = true;
     try {
-      const res = await api("/api/create_one", { project: pidOf(it.id), type: it.type.id, subject: it.subject.trim(),
-        description: it.description, parent: it.parent, start: it.start, due: it.milestone ? null : it.due,
-        milestone: it.milestone, priority: it.priorityId,
-        assignees: it.assignees.map(p => p.href), reviewers: it.reviewers.map(p => p.href) });
-      S.drafts.delete(it.id);
-      if (S.place[it.id]) { S.place[res.id] = S.place[it.id]; delete S.place[it.id]; savePlace(); }
-      S.sel = res.id;
-      const rolled = await rollAfter([res.id]);
+      const id = await createDraft(it), rolled = await rollAfter([id]);
       await load();
-      revealItem(res.id);
-      toast(`Создана #${res.id} «${it.subject.trim()}».` + rolled, false, rolled ? 6000 : 3500);
+      revealItem(id);
+      toast(`Создана #${id} «${it.subject.trim()}».` + rolled, false, rolled ? 6000 : 3500);
     } catch (err) {
       e.target.disabled = false;
       toast("Не создано: " + err.message, true, 9000);
@@ -4089,18 +4068,17 @@ function otherProject(ids, target) {
   return true;
 }
 function askMove(id, toParent) {
-  S.moveSlot = null;
+  S.moveSlot = (S.moveSlot || []).filter(m => m.id !== id);
   if (otherProject([id], toParent)) return;
   const it = S.items.get(id);
   if (it.draft) {
     const was = it.parent || null, now = toParent || null;
     it.parent = now;
-    pushHistory({ local: true, label: `перенос черновика «${it.subject}»`,
+    pushHistory({ local: true, draftId: id, label: `перенос черновика «${it.subject}»`,
                   undoLocal: () => { it.parent = was; }, redoLocal: () => { it.parent = now; } });
     select(id);
     return;
   }
-  dropGroupPend();
   S.multi.clear();
   S.sel = id;
   S.selRel = null;
@@ -4122,8 +4100,7 @@ function askNest(ids, target) {
   if (!ids.length) return;
   if (ids.length === 1) return askMove(ids[0], target);
   if (otherProject(ids, target)) return;
-  if (ids.join() !== multiIds().join()) dropGroupPend();   // те же задачи — их несохранённые правки остаются
-  S.moveSlot = null;
+  S.moveSlot = (S.moveSlot || []).filter(m => !ids.includes(m.id));
   S.sel = null;
   S.selRel = null;
   S.multi = new Set(ids);
@@ -4180,44 +4157,6 @@ function nestPopover(anchor, target) {
   setTimeout(() => { document.addEventListener("mousedown", outside, true); document.addEventListener("keydown", key, true); });
   box.querySelector("[data-x]").onclick = () => finish(false);
   ok.onclick = () => finish(true);
-}
-
-// ---------- копировать / вырезать / вставить ----------
-// Копия — новая задача с новым номером. Вырезать + вставить — перенос, номер тот же.
-function copySel(mode = "copy") {
-  if (!S.sel) return toast("Сначала выделите задачу.", true);
-  const it = S.items.get(S.sel);
-  if (it.draft) return toast("Это черновик — его можно просто перетащить.", true);
-  S.clip = S.sel;
-  S.clipMode = mode;
-  toast(mode === "cut" ? `Вырезано: «${it.subject}». Выделите фазу и нажмите Ctrl+V — задача переедет туда.`
-                       : `Скопировано: «${it.subject}». Выделите фазу и нажмите Ctrl+V.`);
-  render();
-}
-
-function pasteTarget(srcId, at) {
-  const src = S.items.get(srcId);
-  if (at === undefined) at = S.sel;
-  if (at === 0) return null;
-  if (!at) return src.parent || null;
-  const t = S.items.get(at);
-  if (!t || t.draft) return src.parent || null;
-  return isContainer(t) && t.id !== src.id ? t.id : (t.parent || null);
-}
-// into: вложить именно в задачу at, даже если у неё ещё нет подзадач
-function pasteSel(at, into) {
-  if (!S.clip || !S.items.has(S.clip)) return toast("Буфер пуст: выделите задачу и нажмите Ctrl+C или Ctrl+X.", true);
-  const target = into ? at : pasteTarget(S.clip, at);
-  if (target && otherProject([S.clip], target)) return;
-  if (S.clipMode === "cut") {
-    const id = S.clip;
-    if (target === id || descendants(id).has(target)) return toast("Нельзя перенести задачу внутрь самой себя.", true);
-    if ((S.items.get(id).parent || null) === target) return toast("Задача уже здесь.", true);
-    S.clip = null;
-    askMove(id, target);
-    return;
-  }
-  openCopy(S.items.get(S.clip), target);
 }
 
 // ---------- удаление ----------
@@ -4326,7 +4265,7 @@ function itemEntries(id, x, y) {
     { label: "Копировать", key: "Ctrl+C", run: () => { S.sel = id; copySel("copy"); } },
     { label: "Вырезать (перенести)", key: "Ctrl+X", run: () => { S.sel = id; copySel("cut"); } },
     S.clip && { label: S.clipMode === "cut" ? "Вставить вырезанное сюда" : "Вставить копию сюда", key: "Ctrl+V", run: () => pasteSel(id) },
-    S.clip && S.clip !== id && canNest && { label: S.clipMode === "cut" ? "Вложить вырезанное в эту задачу" : "Вложить копию в эту задачу", run: () => pasteSel(id, true) },
+    S.clip && !clipHas(id) && canNest && { label: S.clipMode === "cut" ? "Вложить вырезанное в эту задачу" : "Вложить копию в эту задачу", run: () => pasteSel(id, true) },
     it.parent && { label: "Вынести на верхний уровень", run: () => askMove(id, null) },
     { label: `Скопировать номер #${id}`, run: () => navigator.clipboard?.writeText("#" + id).then(() => toast(`#${id} в буфере обмена`)) },
     { label: "Скопировать ссылку", run: () => navigator.clipboard?.writeText(it.url).then(() => toast("Ссылка в буфере обмена")) },
@@ -4338,8 +4277,20 @@ function itemEntries(id, x, y) {
     { label: "Удалить навсегда…", key: "Delete", danger: true, run: () => deleteItem(id) },
   ];
 }
+// Правая кнопка по одной из нескольких выделенных: выделение остаётся
+function multiEntries(id) {
+  const n = multiIds().length;
+  return [
+    { head: `Выделено: ${n}` },
+    { label: `Копировать (${n})`, key: "Ctrl+C", run: () => copySel("copy") },
+    !S.view && { label: `Вырезать (${n})`, key: "Ctrl+X", run: () => copySel("cut") },
+    !S.view && S.clip && { label: S.clipMode === "cut" ? "Вставить вырезанное сюда" : "Вставить копию сюда", key: "Ctrl+V", run: () => pasteSel(id) },
+    "-",
+    { label: "Снять выделение", key: "Esc", run: () => select(null) },
+  ];
+}
 function fieldEntries(pid = +S.shown) {
-  const paste = S.clip && S.items.has(S.clip) && pidOf(S.clip) === pid;
+  const paste = clipIds().length > 0 && clipIds().every(i => pidOf(i) === pid);
   if (S.view) return [
     { head: "Режим просмотра" },
     { label: "Вместить всё", run: zoomFit },
@@ -4362,6 +4313,7 @@ function onContext(e, id) {
   // Где на схеме нажали ПКМ — там и появится черновик (из списка слева — места нет)
   const cr = $("#canvas").getBoundingClientRect();
   S.ctxPoint = e.currentTarget === $("#wrap") ? { x: (e.clientX - cr.left) / S.zoom, y: (e.clientY - cr.top) / S.zoom } : null;
+  if (id && S.multi.size > 1 && S.multi.has(id)) return showCtx(e.clientX, e.clientY, multiEntries(id));
   if (id) { if (S.sel !== id) select(id); showCtx(e.clientX, e.clientY, itemEntries(id, e.clientX, e.clientY)); }
   else showCtx(e.clientX, e.clientY, fieldEntries(S.gantt ? Gantt.projectAt(e.clientY) : undefined));
 }
@@ -4383,101 +4335,6 @@ function descendants(id) {
   if (id) walk(id);
   return out;
 }
-const norm = s => s.trim().toLowerCase().replace(/\s+/g, " ");
-const REVERSE = { follows: "precedes", precedes: "follows", blocks: "blocked", blocked: "blocks", relates: "relates",
-  duplicates: "duplicated", duplicated: "duplicates", includes: "partof", partof: "includes", requires: "required", required: "requires" };
-const NEW_REL_TEXT = {
-  follows: o => `Начнётся после ${o}`, precedes: o => `После неё начнётся ${o}`,
-  blocks: o => `Её надо закрыть раньше, чем ${o}`, blocked: o => `Закрыть можно только после ${o}`,
-  relates: o => `Связана с ${o}`,
-};
-
-function openCopy(src, targetParent) {
-  const fields = fieldsOf(src.id), meta = metaOf(src.id), pid = pidOf(src.id);
-  const bg = $("#copyBg"), body = $("#copyBody");
-  const conts = [...S.items.values()].filter(c => isContainer(c) || c.id === targetParent).filter(c => pidOf(c.id) === pidOf(src.id) && c.id !== src.id && !descendants(src.id).has(c.id))
-    .sort((a, b) => a.subject.localeCompare(b.subject));
-  const st = {
-    parent: targetParent, start: src.start, due: src.due,
-    assignees: src.assignees.map(p => p.href), reviewers: src.reviewers.map(p => p.href), rels: [],
-  };
-  // Сроки сдвигаем вместе с фазой: если старая фаза начиналась 01.10, а новая 01.11 — копия на месяц позже
-  const shiftDates = () => {
-    const op = src.parent && S.items.get(src.parent), np = st.parent && S.items.get(st.parent);
-    st.start = src.start; st.due = src.due; st.shift = 0;
-    if (op?.start && np?.start && op.id !== np.id) {
-      st.shift = daysDiff(op.start, np.start);
-      const add = d => d && DatePicker.toIso(new Date(DatePicker.fromIso(d).getTime() + st.shift * 86400000));
-      st.start = add(src.start); st.due = add(src.due);
-    }
-  };
-  shiftDates();
-
-  body.innerHTML =
-    `<p class="explain">Копия «${esc(src.subject)}». Тип (${esc(src.type.name)}), приоритет и остальные поля скопируются как есть. ` +
-    `Поменяйте то, что нужно, и нажмите «Создать копию».</p>` +
-    `<div class="form-row"><label>Название</label><input type="text" id="cpSubject"></div>` +
-    `<div class="form-row"><label>Куда (фаза / родитель)</label><select id="cpParent"><option value="">— верхний уровень проекта —</option>` +
-      conts.map(c => `<option value="${c.id}">${esc(c.subject)} (#${c.id}, ${esc(c.type.name)})</option>`).join("") + `</select></div>` +
-    `<div class="form-row"><label>Сроки</label><button type="button" class="choose" id="cpDates"></button><div class="explain" id="cpShift"></div></div>` +
-    `<div class="form-row"><label>${esc(fields.assignee)}</label><button type="button" class="choose" id="cpAss"></button></div>` +
-    `<div class="form-row"><label>${esc(fields.reviewer)}</label><button type="button" class="choose" id="cpRev"></button></div>` +
-    `<div class="form-row"><label>Описание</label><textarea id="cpDesc"></textarea></div>` +
-    `<p class="explain">Копия создаётся в ручном режиме планирования: её сроки останутся такими, как выбраны здесь. Подзадачи и связи не копируются — связи проводите стрелками. Номер у копии будет новый — его присваивает OpenProject.</p>` +
-    `<div class="foot"><button data-close>Отмена</button><button class="primary" id="cpOk">Создать копию</button></div>`;
-  $("#cpSubject").value = src.subject;
-  $("#cpDesc").value = src.description;
-  $("#cpParent").value = st.parent || "";
-
-  const drawDates = () => {
-    $("#cpDates").textContent = datesText({ ...src, start: st.start, due: st.due });
-    $("#cpShift").textContent = st.shift ? `Сдвинуто на ${st.shift} дн. вместе с фазой (была ${datesText(src)}).` : "";
-  };
-  const chips = hrefs => { const all = allPeople(); return hrefs.length ? hrefs.map(h => personChip({ href: h, name: all.get(h) || h })).join("") : '<span class="muted">никого — нажмите, чтобы выбрать</span>'; };
-  const drawPeople = () => {
-    $("#cpAss").innerHTML = chips(st.assignees) + " ▾";
-    $("#cpRev").innerHTML = chips(st.reviewers) + " ▾";
-  };
-  drawDates(); drawPeople();
-
-  $("#cpParent").onchange = e => { st.parent = e.target.value ? +e.target.value : null; shiftDates(); drawDates(); };
-  $("#cpDates").onclick = e => DatePicker.open({ anchor: e.currentTarget, start: st.start, due: st.due, single: src.milestone,
-    title: "Сроки копии", onApply: (s, d) => { st.start = s; st.due = d; st.shift = 0; drawDates(); } });
-  $("#cpAss").onclick = e => peoplePopover(e.currentTarget, { title: fields.assignee, multi: meta.fields.assignee.multi, pid,
-    selected: st.assignees, onDone: h => { st.assignees = h; drawPeople(); } });
-  $("#cpRev").onclick = e => peoplePopover(e.currentTarget, { title: fields.reviewer, multi: meta.fields.reviewer.multi, pid,
-    selected: st.reviewers, onDone: h => { st.reviewers = h; drawPeople(); } });
-
-  const close = () => { bg.hidden = true; document.removeEventListener("keydown", key, true); };
-  const key = e => { if (e.key === "Escape" && !document.querySelector(".pp, .dp")) { e.stopPropagation(); close(); } };
-  document.addEventListener("keydown", key, true);
-  bg.querySelectorAll("[data-close]").forEach(b => b.onclick = close);
-  $("#cpOk").onclick = async () => {
-    const subject = $("#cpSubject").value.trim();
-    if (!subject) { $("#cpSubject").focus(); return toast("Введите название.", true); }
-    $("#cpOk").disabled = true;
-    try {
-      const res = await api("/api/copy", { project: pid, source: src.id, subject, description: $("#cpDesc").value,
-        parent: st.parent, start: st.start, due: st.due, milestone: src.milestone,
-        assignees: st.assignees, reviewers: st.reviewers, relations: [] });
-      close();
-      S.sel = res.id;
-      S.clip = null;   // копия вставлена — пунктир «в буфере» больше не нужен
-      const rolled = await rollAfter([res.id]);
-      await load();
-      scrollToItem(res.id);
-      if (res.errors.length) toast(`Копия #${res.id} создана, но: ${res.errors.join("; ")}`, true, 10000);
-      else toast(`Создана копия #${res.id}.` + rolled, false, rolled ? 6000 : 3500);
-    } catch (e) {
-      $("#cpOk").disabled = false;
-      toast("Копия не создана: " + e.message, true, 9000);
-    }
-  };
-  bg.hidden = false;
-  $("#cpSubject").focus();
-  $("#cpSubject").select();
-}
-
 // ---------- стрелки (связи): провести, изменить, удалить ----------
 // Тянете синюю точку с края плитки к другой задаче — появляется окно «Что значит стрелка?».
 // Всё сохраняется в OpenProject после подтверждения и отменяется Ctrl+Z.
@@ -4742,68 +4599,26 @@ function openRelDialog(a0, bs, keep = null) {
                `OpenProject может сдвинуть её; в ручном режиме даты останутся как есть — поправьте сроки сами.</div></div>` : "") +
       (note ? `<div class="explain">${note}</div>` : "") +
       `<div class="foot" style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">` +
-      `<button data-x>Отмена</button><button class="primary" data-ok ${free.length ? "" : "disabled"}>Сохранить в OpenProject</button></div></div></div>`;
+      `<button data-x>Отмена</button><button class="primary" data-ok ${free.length ? "" : "disabled"}>${existing.length ? "Изменить связь" : "Добавить связь"}</button></div></div></div>`;
     bg.querySelector(".relscroll").scrollTop = keepScroll;
     bg.querySelectorAll("[data-x]").forEach(x => x.onclick = close);
     bg.querySelector("[data-swap]")?.addEventListener("click", () => { [a, b] = [b, a]; draw(); });
     bg.querySelectorAll("input[name=rk]").forEach(c => c.onchange = () => { kind = c.value; draw(); });
-    bg.querySelector("[data-ok]").onclick = async ev => {
+    bg.querySelector("[data-ok]").onclick = () => {
       const o = OP_REL[kind];
       if (o.move) { const [id, to] = o.move(a, b); close(); askMove(id, to); return; }
       const add = free.map(id => o.spec(a, id));
       // Для одной пары: та же связь уже есть — ничего не делаем; иначе старые заменяем
       if (!multi && existing.length === 1 && sameSpec(add[0], specOf(existing[0]))) return close();
       const del = multi ? [] : existing;
-      ev.target.disabled = true;
       const label = multi ? `связь «${A.subject}» → ${free.length} задач` : `стрелка «${A.subject}» → «${B.subject}»`;
-      if (await saveRelations(add, del, label, keep)) close(); else ev.target.disabled = false;
+      saveRelations(add, del, label, keep);
+      close();
     };
   };
   draw();
 }
 
-// Создать и удалить набор связей одним действием; Ctrl+Z откатывает всё сразу
-async function saveRelations(addSpecs, delRels, label, keep = null) {
-  const added = [], removed = [];   // { spec, id } — id меняется при каждом пересоздании
-  try {
-    for (const r of delRels) { await delRel(r.id); removed.push({ spec: specOf(r), id: null }); }
-    for (const s of addSpecs) { const r = await addRel(s); added.push({ spec: s, id: r.id }); }
-  } catch (e) {
-    toast("Не всё сохранено: " + e.message + (added.length + removed.length ? ". Сделанное можно отменить Ctrl+Z." : ""), true, 9000);
-  }
-  if (added.length + removed.length) {
-    pushHistory({ label, run: async back => {
-      const [gone, back_] = back ? [added, removed] : [removed, added];
-      for (const x of gone) if (x.id != null) { await delRel(x.id); x.id = null; }
-      for (const x of back_) x.id = (await addRel(x.spec)).id;
-    } });
-  }
-  if (added.length + removed.length === addSpecs.length + delRels.length) {
-    toast(added.length === 1 ? "Связь сохранена в OpenProject. Отменить — Ctrl+Z."
-      : `Связи сохранены в OpenProject: ${added.length}. Отменить — Ctrl+Z.`);
-  }
-  S.sel = keep;
-  S.selRel = keep == null && added.length === 1 && !removed.length ? added[0].id : null;
-  await load({ except: null });
-  return added.length + removed.length === addSpecs.length + delRels.length;
-}
-async function deleteRelation(r) {
-  if (!r) return;
-  const a = S.items.get(r.src)?.subject || r.srcTitle, b = S.items.get(r.dst)?.subject || r.dstTitle;
-  const ok = await confirmDialog("Удалить связь?",
-    `<p>${esc(REL_TEXT[r.kind](a, b, r.label))}</p><p class="explain">Задачи останутся как есть, пропадёт только стрелка. Вернуть — Ctrl+Z.</p>`,
-    "Удалить связь");
-  if (!ok) return;
-  const spec = specOf(r);
-  let id = r.id;
-  try { await delRel(id); } catch (e) { return toast("Не удалено: " + e.message, true, 9000); }
-  pushHistory({ label: `удаление связи «${a}» — «${b}»`, run: async back => {
-    if (back) id = (await addRel(spec)).id; else await delRel(id);
-  } });
-  if (S.selRel === r.id) S.selRel = null;
-  toast("Связь удалена. Вернуть — Ctrl+Z.");
-  await load({ except: S.sel });
-}
 // Переключатель «порт ↔ стрелка»: у одной связи или сразу у нескольких
 let RV_FROM = null;   // прежнее положение — чтобы ручка проехала после перерисовки панели
 function relViewHtml(rels) {
@@ -4856,6 +4671,7 @@ function renderRelPanel(r) {
     `<h2>${esc(a)} → ${esc(b)}</h2>` +
     // Та же анимированная схема, что в окне выбора связи
     (k ? `<div class="relpic-panel">${relPic(k, a, b)}</div>` : "") +
+    (r.id < 0 ? `<div class="confirm">Связь ещё не в OpenProject: она уйдёт по «Сохранить всё».</div>` : "") +
     relViewHtml([r]) +
     `<div class="line">${esc(REL_TEXT[r.kind](a, b, r.label))}</div>` +
     (ends ? `<div class="explain">У начала: «${ends[0]}» — <span class="lnk" data-go="${r.src}">#${r.src} ${esc(a)}</span><br>` +
@@ -4910,10 +4726,11 @@ async function gOpen(w) {
   gq.blur();
   if (!S.projects.some(p => p.id === w.projectId)) { window.open(opUrl(w.id), "_blank"); return; }
   if (String(w.projectId) !== projectSel.value && !(S.gantt && S.items.has(w.id))) {
+    if (!await leaveDraft("в другой проект")) return;
     ProjectPick.show(w.projectId);
     S.clip = null;
-    S.pendings.clear(); S.titleEdit = S.descEdit = null;
-  S.undo = []; S.redo = []; S.drafts.clear(); updateHistButtons();
+    draftClear();
+    S.undo = []; S.redo = []; updateHistButtons();
     await load();
   }
   if (!S.items.has(w.id)) return toast("Задача не найдена в проекте (возможно, нет прав).", true);
@@ -4966,9 +4783,10 @@ document.addEventListener("keydown", e => {
           : e.code === "KeyX" || ch === "x" || ch === "ч" ? "x"
           : e.code === "KeyV" || ch === "v" || ch === "м" ? "v" : "";
   if ((k === "c" || k === "x") && textPicked()) return;   // выделен текст описания — копируется он, а не задача
-  if (k === "c" && S.sel) { e.preventDefault(); copySel("copy"); }
-  if ((k === "x" && S.sel) || k === "v") { e.preventDefault(); if (viewBlock()) return; }
-  if (k === "x" && S.sel) { e.preventDefault(); copySel("cut"); }
+  const some = S.sel || S.multi.size > 1;
+  if (k === "c" && some) { e.preventDefault(); copySel("copy"); }
+  if ((k === "x" && some) || k === "v") { e.preventDefault(); if (viewBlock()) return; }
+  if (k === "x" && some) { e.preventDefault(); copySel("cut"); }
   if (k === "v") { e.preventDefault(); pasteSel(); }
 });
 $("#reload").onclick = () => { S.rollSkip = null; load(); };
@@ -4987,8 +4805,7 @@ function applyView() {
 $("#viewMode").onchange = e => {
   S.view = e.target.checked;
   localStorage.setItem("lazyop.view", S.view ? "1" : "0");
-  S.pendings.clear(); S.titleEdit = S.descEdit = null; S.moveSlot = null;
-  applyView();
+  applyView();   // черновик остаётся: сохранить его можно, когда просмотр выключат
   render();
   toast(S.view ? "Режим просмотра: можно смотреть, правки выключены." : "Режим просмотра выключен: можно менять.");
 };
@@ -4996,13 +4813,14 @@ $("#viewMode").onchange = e => {
 document.addEventListener("click", async e => {
   const a = e.target.closest?.(".dd-panel a, header.top a[href='/setup']");
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  if (!(S.pendings.size || S.drafts.size || S.titleEdit || S.descEdit)) return;
+  if (!draftDirty()) return;
   if (a.getAttribute("href") === location.pathname) return e.preventDefault();   // раздел уже открыт
   e.preventDefault();
-  if (await confirmDialog("Уйти без сохранения?", "<p>Есть правки или новые задачи, которых ещё нет в OpenProject. При переходе в другой раздел они пропадут.</p>", "Уйти")) location.href = a.href;
+  if (await leaveDraft("в другой раздел")) location.href = a.href;
 }, true);
 applyView();
 if (S.gantt) Gantt.init();
+Dock.init();
 InfoBox.init();
 
 init();

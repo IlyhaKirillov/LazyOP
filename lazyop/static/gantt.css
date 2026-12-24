@@ -8,7 +8,16 @@
 .gseg button[aria-pressed="true"] { background: var(--brt-orange); border-color: var(--brt-orange); color: #2b1a00; font-weight: 600; position: relative; }
 
 body.gantt #resetOrder, body.gantt #wrap, body.gantt .zoomfloat, body.gantt #side { display: none; }
-body.gantt .work { grid-template-columns: minmax(0, 1fr) 5px var(--rw, 360px); }
+body.gantt .work { --cl: 0px; --sl: 0px; --gl: calc(var(--lw, 260px) + 5px); }
+/* Откреплённый список: места в строке не занимает, лежит поверх полос и уезжает за левый край (dock.js) */
+body.gantt.dock-l-off .work { --gl: 0px; }
+body.gantt.dock-l-off :is(#gcorner, #gmain > #tree) { margin-right: calc(0px - var(--lw, 260px)); }
+body.gantt.dock-l-off :is(.gsplit, #gmain > .split) { margin-right: -5px; }
+body.gantt.dock-l-off :is(#gcorner, #gmain > #tree, .gsplit, #gmain > .split) { transition: transform var(--dock), visibility 0s; }
+body.gantt.dock-l-off:not(.dock-l-out) :is(#gcorner, #gmain > #tree, .gsplit, #gmain > .split) { transform: translateX(calc(-30px - var(--lw, 260px))); visibility: hidden; transition-delay: 0s, .42s; }
+body.gantt.dock-l-off :is(#gbody, #ghead) { transition: transform var(--dock); }
+body.gantt.dock-l-off.dock-l-out :is(#gbody, #ghead) { transform: translateX(calc(var(--lw, 260px) + 5px)); }
+body.gantt.dock-l-out :is(#gmain > .split, .gsplit) { box-shadow: 6px 0 14px rgba(0,0,0,.3); }
 
 /* «О проекте» — полосой во всю ширину: график, просрочка и типы в ряд */
 body.gantt #info { display: flex; align-items: flex-start; gap: 22px; max-height: 42vh; flex: none; background: var(--card); padding: 8px 14px 10px; }
@@ -36,7 +45,7 @@ body.gantt #infoTypes { flex: 1 1 300px; min-width: 0; max-width: 520px; }
   border-bottom: 1px solid var(--gline); color: var(--muted); }
 .gcell.we { background: var(--gwe); }
 .gcell.stick { text-align: left; color: var(--text); font-weight: 600; }
-.gcell.stick span { position: sticky; left: calc(var(--lw, 260px) + 5px); display: inline-block; padding: 0 6px; }
+.gcell.stick span { position: sticky; left: var(--gl); display: inline-block; padding: 0 6px; }
 #gmain { display: flex; flex: 1; }
 body.gantt #gmain > #tree { position: sticky; left: 0; z-index: 7; flex: none; width: var(--lw, 260px); min-height: 0; overflow: visible; padding: 0; }
 body.gantt #gmain > .split { position: sticky; left: var(--lw, 260px); z-index: 7; flex: none; width: 5px; }
@@ -56,6 +65,7 @@ body.gantt #tree .empty { padding: 20px 10px; }
 #gtoday { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--err); pointer-events: none; opacity: .85; }
 #glinks { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 2; }
 #glinks .ln { fill: none; stroke: var(--brt-blue-light); stroke-width: 1.4; opacity: .8; }
+#glinks .ln.fresh { stroke-dasharray: 3 5; animation: freshdash .8s linear infinite; }
 #glinks .ln.hl { stroke: var(--brt-orange); stroke-width: 2.4; opacity: 1; }
 #glinks .mk { fill: var(--brt-blue-light); }
 #glinks .mk.hl { fill: var(--brt-orange); }

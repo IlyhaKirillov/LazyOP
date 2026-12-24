@@ -67,7 +67,7 @@ function assignTo(id, p, list) {
   if (S.sel !== id || S.multi.size) select(id);
   if (!it.draft) putPart([id], partPeople(list, fieldsOf(id)[field], next.map(x => x.href)), true);
   render();
-  toast(`${p.name} → «${it.subject}». ` + (it.draft ? "Уйдёт в OpenProject вместе с черновиком." : "Проверьте и нажмите «Сохранить в OpenProject»."));
+  toast(`${p.name} → «${it.subject}». ` + (it.draft ? "Уйдёт в OpenProject вместе с черновиком." : "В OpenProject — по «Сохранить всё»."));
 }
 // Пока идёт выбор, плитки не тащатся и не выделяются; пустое место по-прежнему двигает схему
 $("#wrap").addEventListener("mousedown", e => {
@@ -184,8 +184,6 @@ function makeWin(kind, title, x, y) {
 // К задаче на схеме; задача другого проекта — сначала открыть её проект (несохранённое при этом пропало бы)
 async function goTask(id, pid) {
   if (pid && String(pid) !== projectSel.value && !(S.gantt && S.items.has(id))) {
-    if (S.projects.some(p => p.id === pid) && (S.pendings.size || S.drafts.size || S.titleEdit || S.descEdit))
-      return toast("Есть несохранённые правки или черновики. Сохраните или отмените их, потом переходите в другой проект.", true, 7000);
     await gOpen({ id, projectId: pid });
     if (S.items.has(id)) revealItem(id);
     return;

@@ -33,13 +33,10 @@ function rollCalc(list, edit) {
 
 const rollOn = () => S.cfg.pct && S.cfg.autoPct;
 
-// Несохранённая правка поля у задачи: своя или групповая. only — учитывать правки только этого набора («13» или «13,14»)
+// Несохранённая правка поля у задачи: only — учитывать правки только этих задач (номера)
 function rollPart(id, key, only) {
-  for (const [k, m] of S.pendings) {
-    if (only !== undefined && k !== only) continue;
-    if (m.has(key) && k.split(",").includes(String(id))) return m.get(key);
-  }
-  return null;
+  if (only && !only.includes(id)) return null;
+  return S.pendings.get(String(id))?.get(key) || null;
 }
 function rollEdit(only) {
   return it => {
@@ -85,7 +82,7 @@ const rollList = list => list.map(d => `<div class="pend-row"><span>#${d.id} ${e
 // Блок «пересчитаются родители» под списком несохранённых правок
 function rollPendHtml(ids) {
   if (!rollOn()) return "";
-  const only = ids.join(","), edit = rollEdit(only);
+  const edit = rollEdit(ids);
   const chain = new Set([...rollChain(ids), ...rollChain(ids, it => ({ ...it, ...edit(it) }).parent)]);
   const list = rollDiff(rollCalc(S.items.values(), edit), chain);
   return list.length ? `<div class="explain">Вместе с этим запишется % родителей:</div>${rollList(list)}` : "";

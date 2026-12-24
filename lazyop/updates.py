@@ -21,7 +21,7 @@ REPO = "IlyhaKirillov/LazyOP"
 # LAZYOP_UPDATE_URL — только для проверки на тестовом сервере
 LATEST_URL = os.environ.get("LAZYOP_UPDATE_URL") or f"https://api.github.com/repos/{REPO}/releases/latest"
 # Скачиваем только файлы из релизов этого репозитория
-ASSET_PREFIX = f"https://github.com/{REPO}/releases/download/"
+ASSET_PREFIX = os.environ.get("LAZYOP_UPDATE_PREFIX") or f"https://github.com/{REPO}/releases/download/"   # подмена — тоже для проверки
 CHECK_EVERY = 3600      # с, раз в час (решение пользователя)
 RETRY_AFTER = 600       # с, повтор после ошибки сети
 TIMEOUT = 8             # с, на запрос к GitHub
@@ -102,13 +102,29 @@ def _get_json(url):
         return json.loads(r.read().decode("utf-8"))
 
 
+def app_dir():
+    return Path(sys.executable).resolve().parent
+
+
+def is_installed():
+    """LazyOP стоит через установщик (рядом его удалятор): такую копию можно обновить без вопросов.
+    Exe, запущенный просто из папки, сам себя не заменяет — для него обычный установщик."""
+    return FROZEN and (app_dir() / "unins000.exe").exists()
+
+
 class Updater:
-    def __init__(self, fetch=_get_json):
+    """Проверка, фоновая загрузка и установка (1.19.0). Установленная копия качает новую версию сама; ставит — по кнопке."""
+
+    def __init__(self, fetch=_get_json, folder=None, auto=None):
         self.fetch = fetch
         self.lock = threading.Lock()
         self.info = None        # последний ответ check()
         self.next_at = 0.0      # когда снова спрашивать GitHub
-        self.dl = {"state": "idle"}   # idle / downloading / done / error
+        self.dl = {"state": "idle"}   # idle / downloading / ready / installing / closing / done / error
+        self.auto = is_installed() if auto is None else auto
+        self.folder = Path(folder) if folder else app_dir() / "updates"
+        self.quit = None        # как закрыть программу — задаёт desktop.py
+        self.after = None       # чем закончилось прошлое обновление: {"state": "updated"|"failed", "log": …}
 
     def check(self, force=False):
         with self.lock:
@@ -117,20 +133,53 @@ class Updater:
             try:
                 rel = self.fetch(LATEST_URL)
                 tag = rel.get("tag_name") or ""
-                info = {"current": APP_VERSION, "latest": tag.lstrip("v"), "newer": is_newer(tag),
+                info = {"current": APP_VERSION, "latest": tag.lstrip("v"), "newer": is_newer(tag), "auto": self.auto,
                         "page": rel.get("html_url") or f"https://github.com/{REPO}/releases",
                         "notes": rel.get("body") or "", "asset": pick_asset(rel)}
                 self.next_at = time.time() + CHECK_EVERY
             except Exception as e:   # нет сети, лимит GitHub и т. п. — молча, повторим позже
-                info = {"current": APP_VERSION, "newer": False, "error": str(e)[:200]}
+                info = {"current": APP_VERSION, "newer": False, "auto": self.auto, "error": str(e)[:200]}
                 self.next_at = time.time() + RETRY_AFTER
                 if self.info and self.info.get("newer"):   # найденную раньше версию сбой сети не отменяет
                     self.info = {**self.info, "error": info["error"]}
                     return self.info
             self.info = info
-            return info
+        if self.auto and info["newer"] and info["asset"] and self.dl["state"] not in ("downloading", "installing", "closing") \
+                and not (self.dl["state"] == "ready" and self.dl.get("version") == info["latest"]):
+            self.start_download()
+        return info
 
-    # ---------- скачивание и запуск ----------
+    def status(self):
+        return {**self.dl, "after": self.after} if self.after else self.dl
+
+    def seen_after(self):
+        """Итог прошлого обновления показан — больше не напоминать."""
+        self.after = None
+        return {"ok": True}
+
+    def watch(self):
+        """Фоновая проверка: вскоре после запуска и дальше раз в час, даже если окно свёрнуто."""
+        def loop():
+            self.cleanup()
+            time.sleep(2)
+            while True:
+                self.check()
+                time.sleep(max(30.0, self.next_at - time.time()))
+        threading.Thread(target=loop, daemon=True).start()
+
+    def cleanup(self):
+        """Убрать недокачанное и установщики уже поставленных версий."""
+        if not self.folder.is_dir():
+            return
+        for f in self.folder.iterdir():
+            m = re.fullmatch(r"LazyOP-Setup-(\d+\.\d+(?:\.\d+)?)\.(exe|part)", f.name)
+            if f.name == "ready" or (m and (m.group(2) == "part" or not is_newer(m.group(1)))):
+                try:
+                    f.unlink()
+                except OSError:
+                    pass   # установщик ещё закрывается — уберём в следующий раз
+
+    # ---------- скачивание ----------
 
     def start_download(self):
         info = self.info or self.check()
@@ -138,7 +187,7 @@ class Updater:
         if not info.get("newer") or not asset:
             raise ValueError("нет новой версии для скачивания")
         with self.lock:
-            if self.dl["state"] == "downloading":
+            if self.dl["state"] in ("downloading", "installing", "closing"):
                 return self.dl
             self.dl = {"state": "downloading", "got": 0, "size": asset["size"], "version": info["latest"]}
         threading.Thread(target=self._download, args=(asset,), daemon=True).start()
@@ -148,29 +197,81 @@ class Updater:
         self.dl.update(state="downloading", got=0, size=asset["size"])
         part = None
         try:
-            dest = downloads_dir() / asset["name"]
-            part = dest.with_suffix(".part")
-            req = urllib.request.Request(asset["url"], headers={"User-Agent": f"LazyOP/{APP_VERSION}"})
-            h = hashlib.sha256()
-            with urllib.request.urlopen(req, timeout=30) as r, open(part, "wb") as f:
-                while True:
-                    chunk = r.read(256 * 1024)
-                    if not chunk:
-                        break
-                    f.write(chunk)
-                    h.update(chunk)
-                    self.dl["got"] += len(chunk)
-            if asset["size"] and self.dl["got"] != asset["size"]:
-                raise IOError(f"скачано {self.dl['got']} байт вместо {asset['size']}")
-            if asset["sha256"] and h.hexdigest() != asset["sha256"]:
-                raise IOError("контрольная сумма не совпала с указанной на GitHub")
-            os.replace(part, dest)
-            self.dl.update(state="done", path=str(dest))
-            run_installer(dest)
+            folder = self.folder if self.auto else downloads_dir()
+            folder.mkdir(parents=True, exist_ok=True)
+            dest = folder / asset["name"]
+            if not (self.auto and self._whole(dest, asset)):   # уже скачан и цел — второй раз не качаем
+                part = dest.with_suffix(".part")
+                req = urllib.request.Request(asset["url"], headers={"User-Agent": f"LazyOP/{APP_VERSION}"})
+                h = hashlib.sha256()
+                with urllib.request.urlopen(req, timeout=30) as r, open(part, "wb") as f:
+                    while True:
+                        chunk = r.read(256 * 1024)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        h.update(chunk)
+                        self.dl["got"] += len(chunk)
+                if asset["size"] and self.dl["got"] != asset["size"]:
+                    raise IOError(f"скачано {self.dl['got']} байт вместо {asset['size']}")
+                if asset["sha256"] and h.hexdigest() != asset["sha256"]:
+                    raise IOError("контрольная сумма не совпала с указанной на GitHub")
+                os.replace(part, dest)
+            if self.auto:
+                self.dl.update(state="ready", path=str(dest), asset=asset)
+            else:
+                self.dl.update(state="done", path=str(dest))
+                run_installer(dest)
         except Exception as e:
             if part is not None:
                 part.unlink(missing_ok=True)   # недокачанный или испорченный файл не оставляем
             self.dl.update(state="error", error=str(e)[:300])
+
+    @staticmethod
+    def _whole(path, asset):
+        if not path.is_file() or (asset["size"] and path.stat().st_size != asset["size"]):
+            return False
+        if not asset["sha256"]:
+            return bool(asset["size"])
+        with open(path, "rb") as f:
+            return hashlib.file_digest(f, "sha256").hexdigest() == asset["sha256"]
+
+    # ---------- установка одной кнопкой ----------
+
+    def install(self):
+        """Кнопка «Установить»: дальше всё само. Установщик подтверждает запуск, LazyOP закрывается,
+        установщик меняет exe и открывает новую версию."""
+        with self.lock:
+            if self.dl["state"] != "ready":
+                raise ValueError("обновление ещё не скачано")
+            path, asset = Path(self.dl["path"]), self.dl["asset"]
+            if not self._whole(path, asset):
+                self.dl = {"state": "error", "error": "скачанный установщик повреждён, скачайте ещё раз", "version": self.dl.get("version")}
+                return self.dl
+            if other_windows():
+                raise ValueError("LazyOP открыт ещё в одном окне. Закройте его и нажмите «Установить» ещё раз")
+            self.dl = {**self.dl, "state": "installing"}
+        threading.Thread(target=self._install, args=(path,), daemon=True).start()
+        return self.dl
+
+    def _install(self, path, wait=30.0):
+        ready, log = self.folder / "ready", self.folder / "install.log"
+        try:
+            ready.unlink(missing_ok=True)
+            proc = start_update(path, ready, log)
+            end = time.time() + wait
+            while not ready.exists():
+                if proc is not None and proc.poll() is not None:
+                    raise IOError(f"установщик закрылся, не начав работу (код {proc.returncode})")
+                if time.time() > end:
+                    raise IOError("установщик не ответил за 30 секунд (мог помешать антивирус)")
+                time.sleep(0.1)
+            self.dl = {**self.dl, "state": "closing"}
+            time.sleep(0.7)   # окно успеет показать «Закрываюсь…»
+            if self.quit:
+                self.quit()
+        except Exception as e:
+            self.dl = {**self.dl, "state": "ready", "error": f"Установка не началась: {str(e)[:250]}"}
 
 
 def downloads_dir():
@@ -221,3 +322,50 @@ def run_installer(path):
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             os.startfile(str(path))   # noqa: S606
+
+
+def _detached(args, env):
+    """Отдельный процесс, который не закроется вместе с LazyOP."""
+    import subprocess
+    flags = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    kw = {"env": env, "close_fds": True, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    try:
+        return subprocess.Popen(args, creationflags=flags | 0x01000000, **kw)   # + CREATE_BREAKAWAY_FROM_JOB
+    except PermissionError:
+        return subprocess.Popen(args, creationflags=flags, **kw)   # job-объект не разрешает выход
+
+
+def update_args(path, ready, log, folder, pid):
+    """Строка запуска: только полоса прогресса, без вопросов, в ту же папку. Кавычки — как их ждёт Inno Setup."""
+    return (f'"{path}" /SILENT /SUPPRESSMSGBOXES /NOCANCEL /NORESTART /DIR="{folder}" /LOG="{log}" '
+            f'/UPDATEPID={pid} /UPDATEREADY="{ready}"')
+
+
+def start_update(path, ready, log):
+    return _detached(update_args(path, ready, log, app_dir(), os.getpid()), installer_env(os.environ))
+
+
+def other_windows():
+    """Сколько ещё процессов работает из этого же exe. Свои два (загрузчик PyInstaller и сама программа) не в счёт."""
+    if sys.platform != "win32" or not FROZEN:
+        return 0
+    import ctypes
+    from ctypes import wintypes
+    k32, psapi = ctypes.WinDLL("kernel32"), ctypes.WinDLL("psapi")
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    pids, got = (wintypes.DWORD * 8192)(), wintypes.DWORD()
+    if not psapi.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(got)):
+        return 0
+    mine, own, n = str(Path(sys.executable).resolve()).lower(), {os.getpid(), os.getppid()}, 0
+    for pid in pids[:got.value // ctypes.sizeof(wintypes.DWORD)]:
+        h = None if pid in own else k32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            continue
+        buf, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) and buf.value.lower() == mine:
+            n += 1
+        k32.CloseHandle(h)
+    return n

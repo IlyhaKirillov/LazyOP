@@ -237,7 +237,7 @@ const GanttProj = (() => {
     const want = new Set(v.all ? flat().map(p => p.id) : v.ids);
     want.add(open());
     const lost = id => { const it = S.items.get(id); return it?.pid && !want.has(it.pid); };
-    if ([...S.pendings.keys()].some(k => k.split(",").some(i => lost(+i))) || [...S.drafts.keys()].some(lost))
+    if ([...S.pendings.keys()].some(k => lost(+k)) || [...S.drafts.keys()].some(lost) || [...S.relAdds.values(), ...S.relDels.values()].some(r => lost(r.src) || lost(r.dst)))
       return toast("В проекте, который вы убираете, есть несохранённые правки или черновики. Сначала сохраните или отмените их.", true, 8000);
     store(v);
     close();

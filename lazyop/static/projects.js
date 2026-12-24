@@ -114,6 +114,9 @@ const ProjectPick = (() => {
     save();
     return true;
   }
+  // Запомнить выбор и вернуть его: при несохранённых правках сначала спрашиваем, потом переключаем
+  const state = () => ({ main: main.value, sub: sub.value });
+  function restore(st) { choose(st.main, st.sub); save(); }
   const name = pid => list.find(p => String(p.id) === String(pid))?.name || "";
   // Что написать на пустой странице
   const hint = () => sub.value ? "Загружаю проект…" : main.value ? "Выберите подпроект вверху." : "Выберите проект вверху.";
@@ -131,5 +134,5 @@ const ProjectPick = (() => {
     });
     sub.addEventListener("change", () => { mark(); save(); });
   }
-  return { init, fill, show, name, hint };
+  return { init, fill, show, state, restore, name, hint };
 })();

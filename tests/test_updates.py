@@ -160,6 +160,80 @@ class CheckTest(unittest.TestCase):
             u.start_download()
 
 
+class AutoUpdate(unittest.TestCase):
+    """Обновление одной кнопкой: фоновая загрузка в свою папку, установка — только целым файлом и по кнопке."""
+    DATA = b"12345"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        r = release("v99.0.0")
+        r["assets"][0].update(digest="sha256:" + hashlib.sha256(self.DATA).hexdigest(), size=len(self.DATA))
+        self.u = Updater(fetch=lambda url: r, folder=self.dir, auto=True)
+        self.u.quit = mock.Mock()
+        self.file = self.dir / "LazyOP-Setup-99.0.0.exe"
+
+    def ready(self):
+        with mock.patch.object(self.u, "start_download"):
+            info = self.u.check()
+        with mock.patch.object(updates.urllib.request, "urlopen", return_value=io.BytesIO(self.DATA)) as net, \
+                mock.patch.object(updates, "run_installer") as run:
+            self.u._download(info["asset"])
+        run.assert_not_called()   # сам, без кнопки, ничего не запускает
+        self.assertEqual(self.u.dl["state"], "ready", self.u.dl)
+        return net
+
+    def test_check_starts_download_once(self):
+        with mock.patch.object(self.u, "_download") as down:
+            self.u.check()
+            self.u.check(force=True)
+        self.assertEqual(down.call_count, 1)
+
+    def test_whole_file_is_not_downloaded_again(self):
+        self.ready().assert_called_once()
+        self.u.dl = {"state": "idle"}
+        self.ready().assert_not_called()
+
+    def test_damaged_file_is_not_installed(self):
+        self.ready()
+        self.file.write_bytes(b"54321")
+        with mock.patch.object(updates, "start_update") as start:
+            self.assertEqual(self.u.install()["state"], "error")
+        start.assert_not_called()
+
+    def test_second_window_blocks_install(self):
+        self.ready()
+        with mock.patch.object(updates, "other_windows", return_value=2), self.assertRaises(ValueError):
+            self.u.install()
+
+    def test_closes_only_after_installer_signal(self):
+        self.ready()
+        with mock.patch.object(updates, "start_update", side_effect=lambda path, ready, log: ready.write_text("ok")):
+            self.u._install(self.file)
+        self.u.quit.assert_called_once()
+
+    def test_stays_open_without_signal(self):
+        self.ready()
+        with mock.patch.object(updates, "start_update", return_value=None):
+            self.u._install(self.file, wait=0.2)
+        self.u.quit.assert_not_called()
+        self.assertEqual(self.u.dl["state"], "ready")
+        self.assertIn("не началась", self.u.dl["error"])
+
+    def test_cleanup_keeps_newer_only(self):
+        for n in ("LazyOP-Setup-0.1.0.exe", "LazyOP-Setup-99.0.0.exe", "LazyOP-Setup-99.0.0.part", "ready", "install.log"):
+            (self.dir / n).write_bytes(b"x")
+        self.u.cleanup()
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["LazyOP-Setup-99.0.0.exe", "install.log"])
+
+    def test_arguments_quote_paths(self):
+        s = updates.update_args("C:/Мои файлы/s.exe", "C:/Мои файлы/ready", "C:/l.log", "C:/Мои файлы", 7)
+        self.assertIn('/DIR="C:/Мои файлы"', s)
+        self.assertIn("/UPDATEPID=7", s)
+        self.assertTrue(s.startswith('"C:/Мои файлы/s.exe" /SILENT'))
+
+
 class InstallerEnv(unittest.TestCase):
     def test_pyinstaller_variables_do_not_leak(self):
         env = updates.installer_env({"PATH": "x", "_PYI_ARCHIVE_FILE": "a", "_PYI_APPLICATION_HOME_DIR": "b"})

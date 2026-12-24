@@ -8,7 +8,7 @@
   const css = `
   .tr-bg { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center;
     background: rgba(8, 14, 24, .62); }
-  .tr { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; background: var(--card);
+  .tr { width: min(960px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: hidden; background: var(--card);
     color: var(--text); border-radius: 14px; box-shadow: 0 18px 60px rgba(0,0,0,.45); border-top: 4px solid var(--brt-orange);
     display: flex; flex-direction: column; }
   .tr-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px 4px; }
@@ -16,6 +16,14 @@
   .tr-step { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
   .tr-x { border: 0; background: transparent; color: var(--muted); font-size: 22px; cursor: pointer; line-height: 1; padding: 2px 6px; border-radius: 6px; }
   .tr-x:hover { color: var(--text); background: var(--chip); }
+  .tr-body { display: flex; min-height: 0; flex: 1; }
+  .tr-main { flex: 1; min-width: 0; overflow: auto; }
+  .tr-nav { flex: none; width: 200px; overflow: auto; margin: 10px 0 0; padding: 0 8px 0 10px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 1px; }
+  .tr-nav button { flex: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; line-height: 1.3; text-align: left; padding: 5px 9px;
+    border-radius: 7px; cursor: pointer; }
+  .tr-nav button:hover { background: var(--chip); color: var(--text); }
+  .tr-nav button.on { background: color-mix(in srgb, var(--brt-orange) 22%, transparent); color: var(--text); font-weight: 700; }
+  @media (max-width: 860px) { .tr-nav { display: none; } }   /* узкое окно: остаются точки и кнопки */
   .tr-stage { position: relative; width: 600px; max-width: calc(100% - 36px); height: 260px; margin: 10px auto 0; border-radius: 10px; overflow: hidden;
     background: var(--bg); border: 1px solid var(--line);
     background-image: radial-gradient(color-mix(in srgb, var(--muted) 35%, transparent) 1px, transparent 1px); background-size: 16px 16px; }
@@ -197,6 +205,19 @@
   .s10 .menu { animation-name: tr10-menu; } .s10 .hl { animation-name: tr10-hl; } .s10 .bar { animation-name: tr10-bar; }
   .s10 .aim { animation-name: tr10-aim; } .s10 .new { animation-name: tr10-new; }
 
+  /* 15 — общий черновик */
+  .tr-stage:has(.s15) { --D: 9s; }
+  @keyframes tr15-cur { 0% { transform: translate(300px,120px); } 12%,18% { transform: translate(96px,72px); } 32%,38% { transform: translate(300px,72px); } 60%,84% { transform: translate(515px,205px); } 100% { transform: translate(300px,120px); } }
+  @keyframes tr15-a { 0%,14% { opacity: 0; } 18%,95% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes tr15-b { 0%,34% { opacity: 0; } 38%,95% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes tr15-bar { 0%,14% { opacity: 0; transform: translateY(14px); } 20%,95% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(14px); } }
+  @keyframes tr15-n1 { 0%,36% { opacity: 1; } 37%,100% { opacity: 0; } }
+  @keyframes tr15-n2 { 0%,36% { opacity: 0; } 37%,66% { opacity: 1; } 67%,100% { opacity: 0; } }
+  @keyframes tr15-n3 { 0%,66% { opacity: 0; } 67%,100% { opacity: 1; } }
+  @keyframes tr15-btn { 0%,62% { transform: none; } 64% { transform: scale(.93); } 66% { transform: none; opacity: 1; } 68%,100% { opacity: 0; } }
+  .s15 .tr-cur { animation-name: tr15-cur; } .s15 .a { animation-name: tr15-a; } .s15 .b { animation-name: tr15-b; } .s15 .bar { animation-name: tr15-bar; }
+  .s15 .n1 { animation-name: tr15-n1; } .s15 .n2 { animation-name: tr15-n2; } .s15 .n3 { animation-name: tr15-n3; } .s15 .btn { animation-name: tr15-btn; }
+
   /* 6 — двигать плитки и схему */
   @keyframes tr6-cur { 0% { transform: translate(300px,230px); } 10%,14% { transform: translate(90px,96px); } 36%,40% { transform: translate(300px,156px); }
     52%,70% { transform: translate(400px,214px); } 84%,100% { transform: translate(340px,190px); } }
@@ -269,6 +290,7 @@
   const STEPS = [
     {
       title: "Добро пожаловать в LazyOP",
+      nav: "Добро пожаловать",
       stage: `<div class="s0">
         <div class="tr-frame tr-anim d1" style="left:40px;top:34px;width:300px;height:190px"><div class="tr-ft">Плата BMS<small>ФАЗА</small></div></div>
         ${tile(60, 70, "Схема", "10.01 – 15.01", "tr-anim d2")}
@@ -278,7 +300,7 @@
           <div class="lbl">Сроки</div><div class="tr-box">16.01 – 24.01</div><div class="lbl">Исполнитель</div><div class="tr-box">Иван Тестов</div></div>
       </div>`,
       text: `<p>LazyOP — быстрый способ работать с OpenProject команды: фазы и задачи видны схемой, сроки, люди и связи меняются прямо на ней.</p>
-        <p>Всё, что вы меняете, уходит в OpenProject <b>только после подтверждения</b> — кнопки «Создать» или «Сохранить в OpenProject». Дальше — по шагу на каждый инструмент.</p>`,
+        <p>Всё, что вы меняете, уходит в OpenProject <b>только после подтверждения</b> — кнопки «Создать», «Сохранить в OpenProject» или «Сохранить всё». Дальше — по шагу на каждый инструмент; нужный раздел можно сразу открыть в списке слева.</p>`,
     },
     {
       title: "Выбор проекта",
@@ -300,6 +322,7 @@
     },
     {
       title: "Фаза и задача — правой кнопкой мыши",
+      nav: "Фаза и задача",
       stage: `<div class="s2">
         <div class="tr-menu tr-anim menu" style="left:122px;top:92px;width:190px">
           <div class="tr-anim hl">Создать фазу</div><div>Создать задачу</div><div>Создать контрольную точку</div><div>Создать мероприятие</div>
@@ -326,10 +349,11 @@
         ${CUR}
       </div>`,
       text: `<p>Перетащите плитку на фазу — фаза подсветится. После подтверждения задача окажется внутри, <b>номер сохранится</b>. Вынести задачу на верхний уровень — перетащить её за рамку фазы.</p>
-        <p>Клавишами: <kbd>Ctrl</kbd>+<kbd>X</kbd> на задаче, выделить фазу, <kbd>Ctrl</kbd>+<kbd>V</kbd>. <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> — копия задачи (с новым номером, без связей).</p>`,
+        <p>Клавишами: <kbd>Ctrl</kbd>+<kbd>X</kbd> на задаче, выделить фазу, <kbd>Ctrl</kbd>+<kbd>V</kbd>. <kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> — копия задачи (с новым номером, связи — только между копиями).</p>`,
     },
     {
       title: "Подзадачи: задача внутри задачи",
+      nav: "Подзадачи",
       stage: `<div class="s9">
         <div class="tr-frame tr-anim fr" style="left:24px;top:30px;width:200px;height:108px;border-color:var(--brt-blue-mid)"><div class="tr-ft">Стенд<small>ЗАДАЧА</small></div></div>
         ${tile(40, 40, "Стенд", "10.01 – 31.01", "tr-anim leaf")}
@@ -380,6 +404,7 @@
     },
     {
       title: "Люди: щелчок по имени",
+      nav: "Люди",
       stage: `<div class="s10">
         <div class="tr-tile" style="left:30px;top:44px;width:170px;height:66px"><b>Схема</b><i>10.01 – 15.01</i><i style="display:block;margin-top:4px;text-decoration:underline">Тестов И.</i></div>
         <div class="tr-tile tr-anim aim" style="left:330px;top:64px;width:170px;height:66px"><b>Разводка</b><i>16.01 – 24.01</i>
@@ -413,7 +438,7 @@
           порт <span class="tr-anim trk" style="position:relative;width:44px;height:22px;border-radius:11px"><span class="tr-a tr-anim kn" style="top:2px;width:18px;height:18px;border-radius:50%;background:#fff"></span></span> стрелка</div>
         ${CUR}
       </div>`,
-      text: `<p>Наведите на задачу: у края плитки появится <b>синяя точка</b>. Потяните её к другой задаче — LazyOP спросит, что значит стрелка, и запишет связь в OpenProject. С зажатым <kbd>Ctrl</kbd> — одна связь сразу к нескольким задачам.</p>
+      text: `<p>Наведите на задачу: у края плитки появится <b>синяя точка</b>. Потяните её к другой задаче — LazyOP спросит, что значит стрелка. До сохранения новая связь нарисована пунктиром. С зажатым <kbd>Ctrl</kbd> — одна связь сразу к нескольким задачам.</p>
         <p>Нажмите на стрелку — справа пояснение, «Изменить» и «Удалить связь». Кружки на концах выделенной стрелки тянутся по краю плитки, кружок в середине изгибает её.</p>
         <p>Там же переключатель <b>«порт ↔ стрелка»</b>: в режиме порта вместо линии на плитках появляются значки <b>↗</b> и <b>↙</b>, и схема не путается. <kbd>Ctrl</kbd>+щелчок по стрелкам и значкам выделяет несколько — вид переключится у всех сразу.</p>`,
     },
@@ -448,6 +473,7 @@
     },
     {
       title: "Несколько задач и % завершения",
+      nav: "Несколько задач, %",
       stage: `<div class="s7">
         <div class="tr-tile tr-anim t1" style="left:30px;top:44px"><b>Схема</b><i>10.01 – 15.01</i></div>
         <div class="tr-tile tr-anim t2" style="left:30px;top:124px"><b>Разводка</b><i>16.01 – 24.01</i></div>
@@ -460,11 +486,27 @@
           <div class="tr-confirm tr-anim conf"><b>Изменить % завершения?</b><div style="margin-top:4px"><span class="tr-btnm">Сохранить в OpenProject</span></div></div></div>
         ${CUR}
       </div>`,
-      text: `<p><kbd>Ctrl</kbd>+щелчок по задачам выделяет несколько. Им сразу можно поменять статус, приоритет, сроки, описание и % завершения.</p>
+      text: `<p><kbd>Ctrl</kbd>+щелчок по задачам выделяет несколько. Им сразу можно поменять статус, приоритет, сроки, людей, описание и % завершения, а <kbd>Ctrl</kbd>+<kbd>C</kbd> и <kbd>Ctrl</kbd>+<kbd>V</kbd> скопируют их все. Фазу можно скопировать вместе с вложенными задачами и связями между ними.</p>
         <p><b>% завершения</b> — полоска внизу плитки, от красного к зелёному. В панели меняется колесом мыши, щелчком или протяжкой по полосе; в OpenProject — после подтверждения.</p>`,
     },
     {
+      title: "Черновик: «Сохранить всё»",
+      nav: "Черновик",
+      stage: `<div class="s15">
+        <div class="tr-tile" style="left:30px;top:44px"><b>Схема</b><i class="tr-anim a" style="color:var(--brt-orange)">80% завершения</i></div>
+        <div class="tr-tile" style="left:234px;top:44px"><b>Разводка</b><i class="tr-anim b" style="color:var(--brt-orange)">срок — 20.01</i></div>
+        <div class="tr-anim bar" style="position:absolute;left:30px;top:182px;width:550px;height:46px;border-radius:10px;background:var(--card);border:1px solid var(--brt-orange);font-size:13px">
+          <b class="tr-anim n1" style="position:absolute;left:14px;top:14px">Не сохранено: 1</b><b class="tr-anim n2" style="position:absolute;left:14px;top:14px">Не сохранено: 2</b>
+          <b class="tr-anim n3" style="position:absolute;left:14px;top:14px;color:var(--brt-orange)">Записано в OpenProject</b>
+          <span class="tr-btnm tr-anim btn" style="position:absolute;right:12px;top:11px">Сохранить всё</span></div>
+        ${CUR}
+      </div>`,
+      text: `<p>Правки разных задач, связи, переносы и новые задачи копятся в одном черновике — полоса <b>«Не сохранено»</b> внизу. <b>«Сохранить всё»</b> отправляет их вместе, <kbd>Ctrl</kbd>+<kbd>Z</kbd> потом вернёт всё одним шагом.</p>
+        <p>Щелчок по «Не сохранено» открывает список: любую правку можно убрать крестиком. Если OpenProject что-то не принял, остальное запишется, а отказ останется в списке с причиной.</p>`,
+    },
+    {
       title: "О проекте: значок «!»",
+      nav: "О проекте: «!»",
       stage: (() => {
         const eye = (y, cls = "") => `<svg class="tr-a" style="left:176px;top:${y}px;width:16px;height:16px;fill:none;stroke:var(--text);stroke-width:1.4" viewBox="0 0 16 16">` +
           `<path d="M1.5 8S4 3.7 8 3.7 14.5 8 14.5 8 12 12.3 8 12.3 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/>${cls ? `<path class="tr-anim ${cls}" d="M2.2 13.8L13.8 2.2"/>` : ""}</svg>`;
@@ -519,6 +561,7 @@
     },
     {
       title: "Настройки и режим просмотра",
+      nav: "Настройки, просмотр",
       stage: `<div class="s8">
         <div class="tr-a" style="left:0;top:0;right:0;height:44px;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:11px">
           <span style="width:22px;height:22px;border-radius:50%;background:var(--brt-orange);color:#2b1a00;font:800 14px/22px sans-serif;text-align:center">!</span>
@@ -534,7 +577,8 @@
         <div class="tr-click"></div>${CUR}
       </div>`,
       text: `<p>Шестерёнка <b>⚙</b> справа от переключателя с карандашом открывает настройки: версия, «Что нового» и «Проверить обновления», показ % завершения и шаг колеса, направление автоматической раскладки, инструкция со всеми клавишами — и кнопка <b>«Показать приветствие»</b>, чтобы вернуться к этому гайду. У Диаграммы Ганта настройки и инструкция свои.</p>
-        <p><b>Режим просмотра</b> (переключатель «карандаш — глазик») — когда нужно только посмотреть: ничего не двигается и ничего не меняется в OpenProject.</p>`,
+        <p><b>Режим просмотра</b> (переключатель «карандаш — глазик») — когда нужно только посмотреть: ничего не двигается и ничего не меняется в OpenProject.</p>
+        <p><b>Скрепка</b> вверху левой и правой панели открепляет её: панель уезжает за край и освобождает место, а выезжает, если упереть курсор в край окна.</p>`,
     },
   ];
 
@@ -546,7 +590,13 @@
     // заново вставляем макет — анимация начинается с начала
     root.querySelector(".tr-stage").innerHTML = s.stage;
     root.querySelector(".tr-text").innerHTML = s.text;
+    root.querySelector(".tr-main").scrollTop = 0;
     root.querySelectorAll(".tr-dot").forEach((d, k) => d.classList.toggle("on", k === i));
+    root.querySelectorAll(".tr-nav button").forEach((b, k) => {
+      b.classList.toggle("on", k === i);
+      k === i ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current");
+      if (k === i) b.scrollIntoView({ block: "nearest" });
+    });
     root.querySelector(".tr-prev").disabled = i === 0;
     const next = root.querySelector(".tr-next");
     next.textContent = last ? "Приступить к работе" : "Далее →";
@@ -561,6 +611,7 @@
   }
   function onKey(e) {
     if (!root) return;
+    if (e.key === "Enter" && e.target.closest?.(".tr-nav")) return;   // раздел в списке выбрали с клавиатуры
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
     else if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); i === STEPS.length - 1 ? close() : go(i + 1); }
     else if (e.key === "ArrowLeft") { e.preventDefault(); e.stopPropagation(); go(i - 1); }
@@ -577,15 +628,23 @@
     root.className = "tr-bg";
     root.innerHTML = `<div class="tr" role="dialog" aria-label="Знакомство с LazyOP">
       <div class="tr-head"><h2></h2><span class="tr-step"></span><button class="tr-x" title="Закрыть (Esc)">×</button></div>
-      <div class="tr-stage"></div><div class="tr-text"></div>
-      <div class="tr-foot"><div class="tr-dots">${STEPS.map((_, k) => `<button class="tr-dot" data-k="${k}" title="Шаг ${k + 1}"></button>`).join("")}</div>
+      <div class="tr-body"><nav class="tr-nav" aria-label="Разделы">${STEPS.map((s, k) => `<button type="button" data-k="${k}">${s.nav || s.title}</button>`).join("")}</nav>
+        <div class="tr-main"><div class="tr-stage"></div><div class="tr-text"></div></div></div>
+      <div class="tr-foot"><div class="tr-dots">${STEPS.map((_, k) => `<button class="tr-dot" data-k="${k}" title="${STEPS[k].nav || STEPS[k].title}"></button>`).join("")}</div>
         <button class="tr-btn tr-prev">← Назад</button><button class="tr-btn tr-next tr-go"></button></div></div>`;
     document.body.appendChild(root);
     root.querySelector(".tr-x").onclick = close;
     root.querySelector(".tr-prev").onclick = () => go(i - 1);
     root.querySelector(".tr-next").onclick = () => (i === STEPS.length - 1 ? close() : go(i + 1));
     root.querySelectorAll(".tr-dot").forEach(d => d.onclick = () => go(+d.dataset.k));
+    // После щелчка мышью фокус со списка убираем, чтобы Enter снова листал дальше
+    root.querySelectorAll(".tr-nav button").forEach(b => b.onclick = e => { go(+b.dataset.k); if (e.detail) b.blur(); });
     document.addEventListener("keydown", onKey, true);
+    // Высота — по самому длинному тексту: окно и список не прыгают при переходах
+    const text = root.querySelector(".tr-text");
+    let h = 0;
+    for (const s of STEPS) { text.innerHTML = s.text; h = Math.max(h, text.offsetHeight); }
+    text.style.minHeight = h + "px";
     go(start);
   }
 

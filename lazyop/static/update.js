@@ -68,69 +68,100 @@
     modal(`Что нового в LazyOP ${cur}`, body);
   }
 
-  // ---------- полоса «Вышла новая версия» ----------
-  let bar = null, info = null, polling = null;
+  // ---------- полоса обновления ----------
+  // Установленная копия (info.auto) качает новую версию сама, в фоне; полоса появляется, когда осталось нажать «Установить».
+  // Копия не из установщика — по кнопке: скачать и открыть обычный установщик.
+  let bar = null, info = null, polling = null, asked = false;
+  const post = async url => {
+    const r = await fetch(url, { method: "POST", headers: H }), d = await r.json();
+    if (!r.ok) throw new Error((d.error || String(r.status)).replace(/^неверный запрос: /, ""));
+    return d;
+  };
+  const mb = n => (n / 1048576).toFixed(1).replace(".", ",");
+  const setHtml = (el, html) => { if (el && el._h !== html) el.innerHTML = el._h = html; };
 
-  function showBar() {
+  function showBar(text, buttons, status = "") {
     if (!bar) {
       bar = document.createElement("div");
       bar.className = "upd-bar";
       (document.querySelector("header.top") || document.body.firstChild).insertAdjacentElement("afterend", bar);
       bar.addEventListener("click", onBarClick);
     }
-    const a = info.asset;
-    bar.innerHTML = `<span class="upd-ico">⬆</span><span class="upd-text">Вышла новая версия LazyOP <b>${esc(info.latest)}</b> ` +
-      `<span class="muted">(у вас ${esc(info.current)})</span></span><span class="upd-st"></span><span class="grow"></span>` +
-      `<button type="button" data-u="notes">Что нового</button>` +
-      (a ? `<button type="button" class="primary" data-u="get">Скачать и установить · ${(a.size / 1048576).toFixed(1).replace(".", ",")} МБ</button>`
-         : `<a href="${esc(info.page)}" target="_blank" rel="noopener">Открыть страницу релиза</a>`) +
-      `<button type="button" class="upd-x" data-u="later" title="Напомнить при следующем запуске">Не сейчас</button>`;
+    setHtml(bar, `<span class="upd-ico">⬆</span><span class="upd-text">${text}</span><span class="upd-st"></span><span class="grow"></span>${buttons}`);
+    setStatus(status);
   }
+  const setStatus = html => setHtml(bar && bar.querySelector(".upd-st"), html);
+  const hideBar = () => { bar?.remove(); bar = null; };
+  const LATER_BTN = `<button type="button" class="upd-x" data-u="later" title="Напомнить при следующем запуске">Не сейчас</button>`;
+  const NOTES_BTN = `<button type="button" data-u="notes">Что нового</button>`;
+  const title = word => `${word} LazyOP <b>${esc(info.latest)}</b> <span class="muted">(у вас ${esc(info.current)})</span>`;
 
-  function setStatus(html) { const st = bar && bar.querySelector(".upd-st"); if (st) st.innerHTML = html; }
+  // Нарисовать полосу по состоянию загрузки d
+  function draw(d) {
+    if (sessionStorage.getItem(LATER) === info.latest && !["installing", "closing"].includes(d.state)) return hideBar();
+    if (!info.asset) return showBar(title("Вышла новая версия"), NOTES_BTN + `<a href="${esc(info.page)}" target="_blank" rel="noopener">Открыть страницу релиза</a>` + LATER_BTN);
+    const pct = d.size ? Math.floor(d.got / d.size * 100) : 0, load = `Скачивание ${pct}% <span class="upd-prog"><i style="width:${pct}%"></i></span>`;
+    if (info.auto) {
+      if (d.state === "ready") return showBar(title("Готово обновление"), NOTES_BTN + `<button type="button" class="primary" data-u="install">Установить</button>` + LATER_BTN,
+        d.error ? `<span class="err">${esc(d.error)}</span>` : "");
+      if (d.state === "installing" || d.state === "closing") return showBar(`Устанавливаю LazyOP <b>${esc(info.latest)}</b>. Программа закроется и сама откроется новой версией.`, "");
+      if (!asked) return hideBar();   // качается сама — не отвлекаем
+      if (d.state === "error") return showBar(title("Вышла новая версия"), `<button type="button" data-u="get">Скачать ещё раз</button>` + LATER_BTN, netHelp("Не удалось скачать обновление.", d.error));
+      return showBar(title("Вышла новая версия"), NOTES_BTN, load);
+    }
+    if (d.state === "done") return showBar(title("Вышла новая версия"), `<button type="button" disabled>Установщик запущен</button>`, `Сохранено: ${esc(d.path)}. Следуйте шагам установщика — LazyOP закроется сам.`);
+    if (d.state === "downloading") return showBar(title("Вышла новая версия"), NOTES_BTN, load);
+    showBar(title("Вышла новая версия"), NOTES_BTN + `<button type="button" class="primary" data-u="get">Скачать и установить · ${mb(info.asset.size)} МБ</button>` + LATER_BTN,
+      d.state === "error" ? netHelp("Не удалось скачать обновление.", d.error) : "");
+  }
+  // Следить за загрузкой и установкой, пока есть за чем
+  async function follow() {
+    clearTimeout(polling);
+    let d;
+    try { d = await get("/api/update/status"); } catch { return; }   // программа уже закрывается
+    draw(d);
+    if (["downloading", "installing", "closing"].includes(d.state)) polling = setTimeout(follow, bar ? 500 : 3000);
+  }
 
   async function onBarClick(e) {
-    const b = e.target.closest("[data-u]");
-    if (!b) return;
-    const act = b.dataset.u;
-    if (act === "later") { sessionStorage.setItem(LATER, info.latest); bar.remove(); bar = null; return; }
-    if (act === "notes") { modal(`Что нового в LazyOP ${info.latest}`, md(info.notes) || "<p>Описание не указано.</p>"); return; }
+    const act = e.target.closest("[data-u]")?.dataset.u;
+    if (act === "later") { sessionStorage.setItem(LATER, info.latest); hideBar(); }
+    if (act === "notes") modal(`Что нового в LazyOP ${info.latest}`, md(info.notes) || "<p>Описание не указано.</p>");
+    if (act === "close") hideBar();
     if (act === "get") {
-      b.disabled = true;
-      try {
-        const r = await fetch("/api/update/download", { method: "POST", headers: H });
-        const d = await r.json();
-        if (!r.ok) throw new Error(d.error || r.status);
-      } catch (err) { b.disabled = false; setStatus(`<span class="err">Не удалось начать: ${esc(err.message || err)}</span>`); return; }
-      pollDownload(b);
+      asked = true;
+      try { await post("/api/update/download"); follow(); }
+      catch (err) { setStatus(`<span class="err">Не удалось начать: ${esc(err.message)}</span>`); }
     }
+    if (act === "install") install();
   }
-
-  function pollDownload(btn) {
-    clearInterval(polling);
-    polling = setInterval(async () => {
-      let d;
-      try { d = await get("/api/update/status"); } catch { return; }   // программа уже закрывается
-      const mb = n => (n / 1048576).toFixed(1).replace(".", ",");
-      if (d.state === "downloading") {
-        const pct = d.size ? Math.floor(d.got / d.size * 100) : 0;
-        setStatus(`Скачивание ${pct}% <span class="upd-prog"><i style="width:${pct}%"></i></span>`);
-      } else if (d.state === "done") {
-        clearInterval(polling);
-        btn.textContent = "Установщик запущен";
-        setStatus(`Сохранено: ${esc(d.path)}. Следуйте шагам установщика — LazyOP закроется сам.`);
-      } else if (d.state === "error") {
-        clearInterval(polling);
-        btn.disabled = false;
-        setStatus(netHelp("Не удалось скачать обновление.", d.error));
-      }
-    }, 500);
+  let going = false;
+  async function install() {
+    if (going) return;
+    going = true;
+    try {
+      // Несохранённый черновик конструктора закрытие программы стёрло бы (draft.js)
+      if (typeof leaveDraft === "function" && !await leaveDraft("в новую версию")) return;
+      await post("/api/update/install");
+      follow();
+    } catch (err) { if (!bar) draw({ state: "ready" }); setStatus(`<span class="err">${esc(err.message)}</span>`); }
+    finally { going = false; }
   }
 
   async function check() {
     try { info = await get("/api/update/check"); } catch { return; }
-    if (!info.newer || sessionStorage.getItem(LATER) === info.latest) return;
-    if (!bar || !bar.querySelector("[data-u=get]:disabled")) showBar();
+    if (info.newer) follow();
+  }
+
+  // Чем закончилось обновление, после которого открылась эта программа
+  async function afterUpdate() {
+    let d;
+    try { d = (await get("/api/update/status")).after; } catch { return; }
+    if (!d) return;
+    post("/api/update/seen").catch(() => {});
+    if (d.state === "failed") modal("Обновление не установилось", `<p>Открыта прежняя версия, данные на месте. Попробуйте «Установить» ещё раз или скачайте установщик: ` +
+      `<a href="${RELEASES}" target="_blank" rel="noopener">${RELEASES.replace("https://", "")}</a></p><p class="muted">Журнал: ${esc(d.log || "")}</p>`);
+    else if (typeof toast === "function") toast("LazyOP обновлён.");
   }
 
   // GitHub без VPN открывается не из всех сетей (1.14.1, случай пользователя: WinError 10051)
@@ -145,16 +176,17 @@
       const d = await get("/api/update/check?force=1");
       if (d.newer) {
         info = d;
+        asked = true;
         sessionStorage.removeItem(LATER);
-        if (!bar || !bar.querySelector("[data-u=get]:disabled")) showBar();
+        follow();
       }
       return d;
     },
     errorHtml: err => netHelp("Не удалось связаться с GitHub.", err),
-    install() { const b = bar && bar.querySelector("[data-u=get]"); if (b && !b.disabled) b.click(); },
   };
 
   whatsNew();
+  afterUpdate();
   check();
   setInterval(check, 15 * 60 * 1000);   // сервер всё равно спрашивает GitHub не чаще раза в час
 })();

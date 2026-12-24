@@ -240,7 +240,7 @@ const Gantt = (() => {
         return;
       }
       e.preventDefault();
-      const x = e.clientX - el.scroll.getBoundingClientRect().left - lw - 5;
+      const x = e.clientX - fieldLeft();
       setZoom(dayW * Math.pow(1.0022, -e.deltaY), Math.max(0, x));
       localStorage.setItem("lazyop.gantt.zoom", ganttKind(dayW));
     }, { passive: false });
@@ -273,7 +273,7 @@ const Gantt = (() => {
   function pickAt(e) { if (S.pick && typeof pickClick === "function") pickClick(e); }
 
   function measure() {
-    lw = el.tree.offsetWidth || 260;
+    lw = Dock.off("l") ? -5 : el.tree.offsetWidth || 260;   // откреплённый список места не занимает: левый край полос — lw + 5 = 0
     vw = Math.max(100, el.scroll.clientWidth - lw - 5);
   }
   // Ширина списка — по самому длинному названию, но не больше 45% окна
@@ -295,6 +295,15 @@ const Gantt = (() => {
     const was = vw;
     measure();
     if (was !== vw && pid !== null && !drag) draw();
+  }
+  // Список закрепили или открепили (dock.js): поле сдвинулось, а полосы остаются на экране там же. Не хватает дней слева или справа — draw добавит
+  const fieldLeft = () => el.body.getBoundingClientRect().left + el.scroll.scrollLeft;   // вместе со сдвигом от выехавшего списка
+  const todayX = () => fieldLeft() + ganttX(today, from, dayW) - sx;
+  function keepToday(x) {
+    measure();
+    if (pid === null) return;
+    const day = today - (x - fieldLeft()) / dayW;
+    draw({ a: Math.floor(day), b: Math.ceil(day + vw / dayW) + 1 }, f => (day - f) * dayW);
   }
   function marks() {
     const kind = ganttKind(dayW);
@@ -336,7 +345,7 @@ const Gantt = (() => {
 
   // Даты на экране: несохранённые, если есть. changed — отличаются от OpenProject
   function shown(it) {
-    const p = (S.multi.has(it.id) && pend(multiIds())?.get("dates")) || S.pendings.get(String(it.id))?.get("dates");
+    const p = pendOf(it.id)?.get("dates");
     if (!p || !p.vals(it)) return { start: it.start, due: it.due, changed: false, manual: p?.manual };
     const due = it.milestone ? p.start : p.due;
     return { start: p.start, due, manual: p.manual, changed: p.start !== it.start || due !== it.due };
@@ -414,7 +423,7 @@ const Gantt = (() => {
     for (const r of list) {
       const d = ganttRound(ganttPath(geo.get(r.src), geo.get(r.dst), ROW, { trunk: fan.get(side(r)) > 1, busy }));
       const hl = S.selRel === r.id || S.selRels.has(r.id) || isSel(r.src) || isSel(r.dst);
-      paths.push({ hl, html: `<path class="ln${hl ? " hl" : ""}" d="${d}" marker-end="url(#gm${hl ? "h" : ""})"/><path class="hit" d="${d}" data-rel="${r.id}"><title>${esc(r.srcTitle)} → ${esc(r.dstTitle)}</title></path>` });
+      paths.push({ hl, html: `<path class="ln${hl ? " hl" : ""}${r.id < 0 ? " fresh" : ""}" d="${d}" marker-end="url(#gm${hl ? "h" : ""})"/><path class="hit" d="${d}" data-rel="${r.id}"><title>${esc(r.srcTitle)} → ${esc(r.dstTitle)}</title></path>` });
     }
     paths.sort((a, b) => a.hl - b.hl);   // выделенные — поверх
     const mark = (id, cls) => `<marker id="${id}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="7" preserveAspectRatio="none" markerUnits="userSpaceOnUse" orient="auto"><path class="${cls}" d="M0 0L8 4L0 8z"/></marker>`;
@@ -541,9 +550,17 @@ const Gantt = (() => {
     if (!index.has(id) && S.items.has(id) && GanttProj.unfold(pidOf(id))) renderTree();   // проект был свёрнут
     const i = index.get(id);
     if (i === undefined) return;
-    const s = el.scroll, view = s.clientHeight - HEAD, g = geo.get(id), to_ = {};
+    const s = el.scroll, view = s.clientHeight - HEAD, to_ = {}, c = Dock.cover(), wide = vw - c.l - c.r;   // wide — часть поля, не закрытая панелями
+    let g = geo.get(id);
     if (i * ROW < s.scrollTop || (i + 1) * ROW > s.scrollTop + view) to_.top = Math.max(0, i * ROW - view / 3);
-    if (g && (g.x1 < sx + 60 || g.x1 > sx + vw * 0.7)) to_.left = Math.max(0, g.x1 - vw / 4);
+    if (g && (g.x1 < sx + 60 || g.x1 > sx + wide * 0.7)) {
+      const left = Math.max(0, g.x1 - wide / 4), day = from + sx / dayW;
+      if (left + vw > (to - from) * dayW) {   // справа не хватает дней — дорисовать, не сдвигая того, что на экране
+        draw({ a: Math.floor(day), b: Math.ceil(from + (left + vw) / dayW) + 1 }, f => (day - f) * dayW);
+        g = geo.get(id);
+      }
+      to_.left = Math.max(0, g.x1 - wide / 4);
+    }
     if (to_.top !== undefined || to_.left !== undefined) s.scrollTo({ ...to_, behavior: "smooth" });
   }
   function reveal(id) {
@@ -582,7 +599,7 @@ const Gantt = (() => {
     el.scroll.classList.add("dragging", drag.mode === "move" ? "moving" : "sizing");
     setHover(-1);
     const r = el.scroll.getBoundingClientRect();
-    drag.left = r.left + lw + 5;
+    drag.left = fieldLeft();
     drag.right = r.left + el.scroll.clientWidth;
     drag.timer = setInterval(autoScroll, 30);
     return true;
@@ -681,5 +698,5 @@ const Gantt = (() => {
     if (e.ctrlKey || e.metaKey) toggleMulti(+bar.dataset.id); else select(+bar.dataset.id);
   }
 
-  return { on, init, draw, clear, paint, resize, fit, scrollTo, reveal, busy, projectAt };
+  return { on, init, draw, clear, paint, resize, todayX, keepToday, fit, scrollTo, reveal, busy, projectAt };
 })();
