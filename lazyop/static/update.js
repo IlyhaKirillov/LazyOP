@@ -37,6 +37,7 @@
   }
 
   window.LazyOPmd = text => md(text);
+  window.LazyOPsafeUrl = safeUrl;   // для описаний, mdedit.js
   window.LazyOPmodal = (title, html) => modal(title, html);
   function modal(title, bodyHtml) {
     const bg = document.createElement("div");
@@ -50,7 +51,7 @@
     bg.querySelectorAll(".close, .upd-foot button").forEach(b => b.addEventListener("click", close));
     document.addEventListener("keydown", onKey, true);
     document.body.appendChild(bg);
-    bg.querySelector(".upd-foot button").focus();
+    bg.querySelector(".upd-foot button").focus({ preventScroll: true });   // кнопка внизу: без этого длинный текст открывался с конца
   }
 
   // ---------- «Что нового» после обновления ----------

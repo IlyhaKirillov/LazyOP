@@ -27,6 +27,11 @@
   const port = (t, x, y, a, b) => el("sh-port", x, y, "", t, vis(a, b));
   const HOME = [270, 112];
 
+  const MIC = `<svg viewBox="0 0 16 16" style="position:static;width:15px;height:15px;margin-top:5px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round"><rect x="5.75" y="1.5" width="4.5" height="8" rx="2.25"/><path d="M3.25 7.5a4.75 4.75 0 0 0 9.5 0M8 12.25v2.25M5.75 14.5h4.5"/></svg>`;
+  const REC = "background:#f5a836;color:#2b1a00;box-shadow:0 0 0 5px rgba(245,168,54,.3);", OFF = "background:transparent;color:var(--text);box-shadow:0 0 0 0 rgba(245,168,54,0);";
+  const micBtn = (x, y, a, b) => el("", x, y, "width:26px;height:26px;border-radius:50%;text-align:center;", MIC, [[0, OFF], [a, OFF], [a + 2, REC], [b, REC], [b + 2, OFF], [100, OFF]]);
+  const wave = (x, y, a, b) => [8, 14, 20, 12, 7].map((h, i) => el("", x + i * 5, y + 11 - h / 2, `width:3px;height:${h}px;border-radius:2px;background:#f5a836;`, "", vis(a, b))).join("");
+
   const S = {
     info: () => {
       const bang = `<div style="position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;background:#f5a836;color:#2b1a00;font:800 14px/22px sans-serif;text-align:center">!</div>`;
@@ -51,6 +56,14 @@
         cap("Ctrl+щелчок — выбрать несколько", 4, 46) + cap("потяните любую — едут все", 50, 95) +
         cur([[0, ...HOME], [15, 60, 36], [21, 60, 36], [31, 166, 36], [50, 166, 36], [72, 190, 98], [90, 190, 98], [100, ...HOME]]);
     },
+    voice: () => el("", 20, 34, "width:230px;height:30px;box-sizing:border-box;border:1px solid var(--line);border-radius:7px;background:var(--card);", "") + micBtn(260, 36, 20, 46) +
+      wave(120, 82, 22, 46) + el("hw-key", 150, 82, "", "«проверить симукс»", vis(24, 46)) + el("", 30, 42, "font-weight:600;", "Проверить CMUX", vis(52, 95)) +
+      click(273, 49, 18) + click(273, 49, 44) + cap("нажмите и говорите", 4, 44) + cap("текст уже в поле", 52, 95) + cur([[0, ...HOME], [15, 273, 49], [50, 273, 49], [70, ...HOME], [100, ...HOME]]),
+    md: () => el("", 20, 20, "width:280px;height:62px;box-sizing:border-box;border:1px solid var(--brt-blue-light);border-radius:7px;background:var(--card);", "") +
+      el("", 32, 30, "white-space:nowrap;", `Сверить ${muted("**")}<b>питание</b>${muted("**")}`, vis(8, 40)) + el("", 32, 30, "white-space:nowrap;", "Сверить <b>питание</b>", vis(42, 95)) +
+      el("", 32, 54, "white-space:nowrap;", "• разъёмы", vis(70, 95)) + el("", 32, 54, "white-space:nowrap;", "разъёмы", vis(52, 68)) +
+      ["<b>Ж</b>", "<i>К</i>", "<s>З</s>", "H1", "•—", "1—", "☑"].map((t, i) => el("", 26 + i * 26, 90, "width:22px;height:20px;border-radius:5px;background:var(--card);text-align:center;line-height:20px;", t)).join("") +
+      click(141, 100, 66) + cap("знаки прячутся сами", 10, 48) + cap("кнопка — список", 62, 95) + cur([[0, ...HOME], [52, ...HOME], [64, 141, 100], [78, 141, 100], [100, ...HOME]]),
     pct: () => {
       const num = (t, a, b) => el("sh-n", 262, 52, "", t, [[0, `opacity:${a ? 0 : 1}`], ...(a ? [[a, "opacity:0"], [a + .1, "opacity:1"]] : []), [b, "opacity:1"], ...(b < 100 ? [[b + .1, "opacity:0"], [100, "opacity:0"]] : [])]);
       return el("", 24, 28, "font-weight:700;color:var(--brt-blue-light)", "% ЗАВЕРШЕНИЯ") + el("sh-bar", 24, 56, "width:230px;height:8px;", `<i style="${run([[0, "width:40%"], [22, "width:40%"], [25, "width:45%"], [32, "width:45%"], [35, "width:50%"], [62, "width:50%"], [66, "width:80%"], [100, "width:80%"]])}"></i>`) +
@@ -224,6 +237,8 @@
     "hg-menu": () => glist("Схема", "Разводка", "Заказ") + gbar(0, 110, 54) + gbar(1, 164, 54, ORANGE) +
       click(200, 90, 18) + menu(204, 58, ["Создать задачу", "Создать фазу", "Создать веху"], 22, 56, 0, 44) + gbar(2, 200, 40, ORANGE, vis(58, 94), "border:1px dashed var(--text);box-sizing:border-box;") +
       cap("правая кнопка по пустому месту", 6, 54) + cap("черновик — в OpenProject по кнопке «Создать»", 60, 94) + cur([[0, ...HOME], [15, 200, 90], [28, 200, 90], [44, 240, 70], [54, 240, 70], [70, ...HOME], [100, ...HOME]]),
+    "hg-voice": () => S.voice(),
+    "hg-md": () => S.md(),
     "hg-ro": () => glist("Схема", "Разводка", "Заказ") + gbar(0, 108, 60) + gbar(1, 160, 60, ORANGE) + gbar(2, 214, 46) +
       el("hw-tgl", 262, 112, "", "") + el("", 266, 116, "width:16px;height:16px;border-radius:50%;background:var(--muted);", "", [[0, T(0, 0)], [20, T(0, 0)], [26, T(24, 0)], [94, T(24, 0)], [100, T(0, 0)]]) +
       click(286, 124, 20) + cap("включите глазик", 4, 30) + cap("полосу тянут — она на месте", 38, 94) + cur([[0, ...HOME], [16, 286, 124], [24, 286, 124], [42, 186, 45], [48, 186, 45], [62, 236, 70], [78, 186, 45], [90, 186, 45], [100, ...HOME]]),
@@ -253,6 +268,17 @@
     gbar(0, 130, 90) + gbar(1, 224, 80, ORANGE) + gbar(2, 310, 80) + `</div>` + el("", 188, 8, "width:2px;height:92px;background:#f5a836;", "", vis(0, 42)) +
     cap("«сегодня»", 2, 42) + cap("вся диаграмма", 50, 92),
     "Что видно, когда открываете раздел или другой проект: участок вокруг сегодняшнего дня или все задачи сразу.", "Только начальный вид; масштаб потом меняется как обычно.");
+
+  // Раздел настроек «Голосовой ввод»: счётчик 1 → 2 → 3 и результат
+  const step = (i, a, b) => el("", 20 + i * 98, 44, "width:26px;height:26px;border-radius:50%;box-sizing:border-box;border:2px solid var(--muted);text-align:center;line-height:22px;font-weight:700;", i + 1, vis(0, b)) +
+    el("", 20 + i * 98, 44, "width:26px;height:26px;border-radius:50%;background:#2f9e5b;color:#fff;text-align:center;line-height:26px;font-weight:700;", "✓", vis(b, 95)) +
+    `<div class="sh-bar" style="left:${52 + i * 98}px;top:54px;width:58px"><i style="background:#f5a836;${run([[0, "width:0"], [a, "width:0"], [b, "width:100%"], [97, "width:100%"], [100, "width:0"]])}"></i></div>`;
+  window.LazyOPhowto.voice = {
+    st: `<div class="sh-w">${el("", 20, 14, "font-weight:700;", "Как писать: Discharge Panel") + step(0, 14, 26) + step(1, 32, 44) + step(2, 50, 62) +
+      el("", 20, 88, "font-weight:600;", "Модель слышит: «дисчардж панель»", vis(66, 95)) + cap("скажите слово, когда загорится цифра", 4, 62) + cap("сохраните — дальше пишется правильно", 68, 95)}</div>`,
+    text: "Микрофоны в поиске и у полей с названием и описанием. «Мои слова» учат LazyOP названиям, которые модель пишет неправильно: впишите, как надо, и произнесите три раза.",
+    eff: "Работает на этом компьютере, запись никуда не отправляется. Если выключить, микрофоны исчезнут, а модель останется на диске, пока вы её не удалите. «Мои слова» действуют только при диктовке.",
+  };
 
   // Раздел настроек «Подписи связей»
   const purple = "stroke:#a374db;stroke-dasharray:5 4;", lock = (x, y) => `<svg viewBox="0 0 20 20" style="left:${x}px;top:${y}px;width:20px;height:20px;z-index:4"><circle cx="10" cy="10" r="9" style="fill:var(--card);stroke:#a374db;stroke-width:1.5"/><rect x="6.5" y="9" width="7" height="5" rx="1" fill="#a374db"/><path d="M8 9V7.5a2 2 0 0 1 4 0V9" fill="none" stroke="#a374db" stroke-width="1.4"/></svg>`;

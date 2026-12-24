@@ -39,7 +39,14 @@
 | `lazyop/board.py` | данные конструктора: задачи и связи в простом виде, тело копии и новой задачи (без сети); совещания: normalize_meeting, normalize_attachment, split_meetings, IMAGE_TYPES | v2, покрыт тестами | 2026-12-20 |
 | `lazyop/server.py` | локальный HTTP-сервер, маршруты /api/*, режим настройки без токена, /avatar/ID, /api/options, /api/set_fields, /api/create_one, /api/set_parent, /api/delete, /api/meetings, /api/meeting_attachments, /attachment/ID (только png/jpeg/gif/webp); главная — конструктор | v7 | 2026-12-20 |
 | `lazyop/desktop.py` | окно pywebview + сервер в фоновом потоке (для exe) | v1 | 2026-12-20 |
-| `lazyop/static/tour.js` | приветствие для новых пользователей: 15 шагов с CSS-анимациями, `window.LazyOPtour.open()`, ключ `lazyop.tourDone` | v1 | 2026-12-21 |
+| `lazyop/voice.py` | голосовой ввод: установка пакета с моделью, помощник voice.exe, лента событий, «Мои слова» | v1 | 2026-12-25 |
+| `lazyop/voice_text.py` | текст после распознавания: знаки словами, словарь сокращений, свои слова (в том числе с ошибкой в букву) | v1 | 2026-12-25 |
+| `lazyop/static/voice.js` | микрофоны у полей и в поиске, окно загрузки, раздел ⚙, обучение слову | v1 | 2026-12-25 |
+| `lazyop/static/mdedit.js` | описания в Markdown: показ и поле с живым отображением, кнопки | v1 | 2026-12-25 |
+| `lazyop/static/vendor/` | CodeMirror 6 и Lezer одним файлом (MIT) и тексты лицензий; собирается из `tools/mdedit` | — | 2026-12-25 |
+| `tools/mdedit/` | состав и версии сборки CodeMirror | v1 | 2026-12-25 |
+| `tests/test_voice.py`, `tests/test_mdedit.py` | unittest голоса (без сети и микрофона) и Markdown (через node) | проходят | 2026-12-25 |
+| `lazyop/static/tour.js` | приветствие для новых пользователей: 17 шагов с CSS-анимациями, `window.LazyOPtour.open()`, ключ `lazyop.tourDone` | v1 | 2026-12-21 |
 | `lazyop/static/index.html` | быстрый ввод (HTML+CSS+JS в одном файле), кнопка «Сроки строки…»; адрес /quick, в меню не показан | v5 | 2026-12-20 |
 | `lazyop/static/gantt.js` | «Диаграмма Ганта» (адрес /gantt, страница та же board.html): шкала, полосы, стрелки, перетаскивание сроков; чистые функции в начале файла, тест tests/test_gantt.py | v1 | 2026-12-23 |
 | `lazyop/static/gantt.css` | стили диаграммы Ганта | v1 | 2026-12-23 |

@@ -206,6 +206,18 @@
   .s10 .aim { animation-name: tr10-aim; } .s10 .new { animation-name: tr10-new; }
 
   /* 15 — общий черновик */
+  .tr-stage:has(.s16), .tr-stage:has(.s17) { --D: 9s; }
+  @keyframes tr16-cur { 0%,100% { transform: translate(400px,190px); } 14%,52% { transform: translate(487px,64px); } }
+  @keyframes tr16-mic { 0%,15% { background: transparent; color: var(--text); box-shadow: 0 0 0 0 rgba(245,168,54,0); } 18%,30%,42% { background: #F5A836; color: #2b1a00; box-shadow: 0 0 0 4px rgba(245,168,54,.3); } 24%,36%,48% { background: #F5A836; color: #2b1a00; box-shadow: 0 0 0 10px rgba(245,168,54,.22); } 53%,100% { background: transparent; color: var(--text); box-shadow: 0 0 0 0 rgba(245,168,54,0); } }
+  @keyframes tr16-say { 0%,20% { opacity: 0; } 24%,50% { opacity: 1; } 54%,100% { opacity: 0; } }
+  @keyframes tr16-txt { 0%,54% { opacity: 0; } 58%,95% { opacity: 1; } 100% { opacity: 0; } }
+  .s16 .tr-cur { animation-name: tr16-cur; } .s16 .mc { animation-name: tr16-mic; } .s16 .sy { animation-name: tr16-say; } .s16 .tx { animation-name: tr16-txt; }
+  @keyframes tr17-a { 0%,6% { opacity: 0; } 9%,36% { opacity: 1; } 37%,100% { opacity: 0; } }
+  @keyframes tr17-b { 0%,36% { opacity: 0; } 37%,95% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes tr17-c { 0%,44% { opacity: 0; } 48%,64% { opacity: 1; } 65%,100% { opacity: 0; } }
+  @keyframes tr17-d { 0%,64% { opacity: 0; } 65%,95% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes tr17-cur { 0%,48%,100% { transform: translate(470px,200px); } 60%,76% { transform: translate(243px,176px); } }
+  .s17 .a { animation-name: tr17-a; } .s17 .b { animation-name: tr17-b; } .s17 .c { animation-name: tr17-c; } .s17 .d { animation-name: tr17-d; } .s17 .tr-cur { animation-name: tr17-cur; }
   .tr-stage:has(.s15) { --D: 9s; }
   @keyframes tr15-cur { 0% { transform: translate(300px,120px); } 12%,18% { transform: translate(96px,72px); } 32%,38% { transform: translate(300px,72px); } 60%,84% { transform: translate(515px,205px); } 100% { transform: translate(300px,120px); } }
   @keyframes tr15-a { 0%,14% { opacity: 0; } 18%,95% { opacity: 1; } 100% { opacity: 0; } }
@@ -503,6 +515,34 @@
       </div>`,
       text: `<p>Правки разных задач, связи, переносы и новые задачи копятся в одном черновике — полоса <b>«Не сохранено»</b> внизу. <b>«Сохранить всё»</b> отправляет их вместе, <kbd>Ctrl</kbd>+<kbd>Z</kbd> потом вернёт всё одним шагом.</p>
         <p>Щелчок по «Не сохранено» открывает список: любую правку можно убрать крестиком. Если OpenProject что-то не принял, остальное запишется, а отказ останется в списке с причиной.</p>`,
+    },
+    {
+      title: "Голосовой ввод",
+      nav: "Голосовой ввод",
+      stage: `<div class="s16">
+        <div class="tr-a" style="left:90px;top:46px;width:372px;height:38px;border:1px solid var(--line);border-radius:9px;background:var(--card)"></div>
+        <div class="tr-a tr-anim tx" style="left:104px;top:55px;font-size:14px;font-weight:600">Заказать разъёмы для CMUX</div>
+        <div class="tr-a tr-anim mc" style="left:472px;top:48px;width:34px;height:34px;border-radius:50%;text-align:center"><svg viewBox="0 0 16 16" style="width:19px;height:19px;margin-top:7px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round"><rect x="5.75" y="1.5" width="4.5" height="8" rx="2.25"/><path d="M3.25 7.5a4.75 4.75 0 0 0 9.5 0M8 12.25v2.25M5.75 14.5h4.5"/></svg></div>
+        <div class="tr-a tr-anim sy" style="left:170px;top:122px;padding:8px 14px;border-radius:14px;border:1px solid var(--brt-orange);background:var(--card);font-size:14px">«заказать разъёмы для симукс»</div>
+        ${CUR}
+      </div>`,
+      text: `<p><b>Микрофон</b> есть в поиске, у названия и у описания. Нажмите и говорите, второе нажатие — стоп, <kbd>Esc</kbd> — отмена. Знаки можно назвать: «запятая», «новая строка».</p>
+        <p>При первом нажатии LazyOP предложит скачать модель (227 МБ), дальше речь распознаётся на этом компьютере без интернета. Названия, которые она пишет неправильно, добавьте в <b>⚙ → «Мои слова»</b>.</p>`,
+    },
+    {
+      title: "Описание с оформлением",
+      nav: "Оформление описаний",
+      stage: `<div class="s17">
+        <div class="tr-a" style="left:60px;top:26px;width:490px;height:128px;border:1px solid var(--brt-blue-light);border-radius:9px 9px 0 0;background:var(--card)"></div>
+        <div class="tr-a tr-anim a" style="left:78px;top:44px;font-size:15px">Сверить <span style="color:var(--muted)">**</span><b>питание</b><span style="color:var(--muted)">**</span></div>
+        <div class="tr-a tr-anim b" style="left:78px;top:44px;font-size:15px">Сверить <b>питание</b></div>
+        <div class="tr-a tr-anim c" style="left:78px;top:76px;font-size:15px;line-height:1.7">разъёмы<br>предохранители</div>
+        <div class="tr-a tr-anim d" style="left:78px;top:76px;font-size:15px;line-height:1.7">• разъёмы<br>• предохранители</div>
+        <div class="tr-a" style="left:60px;top:153px;width:490px;height:36px;box-sizing:border-box;border:1px solid var(--brt-blue-light);border-radius:0 0 9px 9px;background:var(--card);padding:7px 14px;font-size:14px;white-space:pre"><b>Ж</b>    <i>К</i>    <s>З</s>    H1   H2   H3    •—    1—    ☑</div>
+        ${CUR}
+      </div>`,
+      text: `<p>Описание выглядит готовым прямо во время набора: <b>**слово**</b> сразу становится жирным, а знаки прячутся. Поставьте на слово курсор, и они появятся.</p>
+        <p>Кнопки под полем — жирный, курсив, заголовки, списки, чек-лист, цитата, код, ссылка. <kbd>Ctrl</kbd>+<kbd>B</kbd> и <kbd>Ctrl</kbd>+<kbd>I</kbd> тоже работают, <kbd>Enter</kbd> продолжает список. В OpenProject уходит обычный Markdown.</p>`,
     },
     {
       title: "О проекте: значок «!»",

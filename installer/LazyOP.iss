@@ -169,3 +169,7 @@ end;
 Type: files; Name: "{app}\config.json"
 Type: filesandordirs; Name: "{app}\lazyop_data"
 Type: filesandordirs; Name: "{app}\updates"
+; Голосовой ввод: «Мои слова» и скачанная модель (lazyop/voice.py)
+Type: files; Name: "{app}\voice_words.json"
+Type: filesandordirs; Name: "{localappdata}\LazyOP\voice"
+Type: dirifempty; Name: "{localappdata}\LazyOP"

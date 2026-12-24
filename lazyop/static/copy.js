@@ -154,7 +154,7 @@ function openCopy(ids, goal, deep) {
     return `<section class="cp-item${off ? " off" : ""}" data-i="${i}" style="--d:${Math.min(r.depth, 6)}">` +
       `<div class="cp-top">` + (single ? "" : `<input type="checkbox" data-c="on" ${r.on ? "checked" : ""} ${r.made ? "disabled" : ""} aria-label="Копировать «${esc(r.subject)}»" title="Копировать эту задачу">`) +
       `<span class="tag" style="background:${esc(r.it.type.color || "")};color:#fff">${esc(r.it.type.name)}</span>` + (r.it.status.closed ? `<small class="muted" title="Копия начнётся заново, открытой">закрыта</small>` : "") +
-      `<input type="text" data-c="subject" maxlength="255" value="${esc(r.subject)}" aria-label="Название" ${off ? "disabled" : ""}></div>` +
+      `<input type="text" data-mic data-mdkey="copyt${i}" data-c="subject" maxlength="255" value="${esc(r.subject)}" aria-label="Название" ${off ? "disabled" : ""}></div>` +
       (r.made ? `<div class="explain">Создана #${r.made}.</div>` : !r.on ? "" :
       `<div class="cp-grid">` +
         (r.up < 0 ? `<div class="cp-wide"><label>Куда (фаза / родитель)</label><select data-c="parent"><option value="">— верхний уровень проекта —</option>` +
@@ -162,8 +162,8 @@ function openCopy(ids, goal, deep) {
         `<div><label>Сроки</label><button type="button" class="choose" data-c="dates">${datesHtml(r)} ▾</button></div>` +
         `<div><label>${esc(f.assignee)}</label><button type="button" class="choose" data-c="assignees">${chips(r.assignees)} ▾</button></div>` +
         `<div><label>${esc(f.reviewer)}</label><button type="button" class="choose" data-c="reviewers">${chips(r.reviewers)} ▾</button></div>` +
-        (single || r.open ? `<div class="cp-wide"><label>Описание</label><textarea data-c="desc">${esc(r.desc)}</textarea></div>`
-          : `<div class="cp-wide"><button type="button" class="cp-desc" data-c="open">${r.desc ? "Описание: " + esc(cutText(r.desc.replace(/\s+/g, " "), 80)) : "+ описание"}</button></div>`) +
+        (single || r.open ? `<div class="cp-wide"><label>Описание</label><textarea data-c="desc" class="md-src" data-mdkey="copy${i}">${esc(r.desc)}</textarea></div>`
+          : `<div class="cp-wide"><button type="button" class="cp-desc" data-c="open">${r.desc ? "Описание: " + esc(cutText(MdEdit.plainText(r.desc), 80)) : "+ описание"}</button></div>`) +
       `</div>`) + (r.err ? `<div class="derr">Не создана: ${esc(r.err)}</div>` : "") + `</section>`;
   };
   const relHtml = (x, k) => {

@@ -21,6 +21,7 @@ from .op_client import OpenProjectClient, OpenProjectError
 from .parser import parse
 from . import APP_VERSION
 from .updates import Updater, changes_since
+from .voice import Voice, VoiceError
 
 UPDATER = Updater()   # проверка новых версий на GitHub (раз в час), не зависит от токена OpenProject
 
@@ -42,6 +43,8 @@ STATIC_TYPES = {
     ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
     ".png": "image/png", ".ico": "image/x-icon", ".svg": "image/svg+xml",
 }
+# «Мои слова» голосового ввода лежат рядом с настройками и переживают переустановку пакета
+VOICE = Voice(CONFIG_PATH.with_name("voice_words.json"))
 DEFAULT_BASE_URL = "https://project.baumanracing.ru"
 DEFAULT_PORT = 8765
 
@@ -527,6 +530,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, fn())
         except OpenProjectError as e:
             self._send(502, {"error": f"OpenProject: {e.message}", "status": e.status})
+        except VoiceError as e:
+            self._send(400, {"error": str(e)})
         except (ValueError, KeyError) as e:
             self._send(400, {"error": f"неверный запрос: {e}"})
         except Exception as e:  # noqa: BLE001 — иначе соединение рвётся и в окне только «Failed to fetch»
@@ -552,6 +557,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._guard(lambda: UPDATER.check(force=q.get("force") == "1"))
         if url.path == "/api/update/status":
             return self._send(200, UPDATER.status())
+        if url.path == "/api/voice/status":
+            return self._guard(VOICE.status)
+        if url.path == "/api/voice/events":   # ждёт новых событий помощника до 15 с
+            return self._guard(lambda: VOICE.events(int(q.get("after", 0))))
         if url.path == "/api/changelog":
             return self._guard(lambda: {"current": APP_VERSION, "items": changes_since(q.get("since", ""))})
         if url.path == "/api/setup_info":
@@ -634,6 +643,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._guard(UPDATER.install)
         if self.path == "/api/update/seen":
             return self._guard(UPDATER.seen_after)
+        if self.path.startswith("/api/voice/"):
+            act = self.path[len("/api/voice/"):]
+            def voice():
+                body = self._json_body()
+                calls = {"install": lambda: VOICE.install(bool(body.get("again"))), "cancel": VOICE.cancel_install,
+                         "remove": VOICE.remove, "cmd": lambda: VOICE.command(body.get("cmd")),
+                         "join": lambda: VOICE.join(body.get("text", ""), body.get("left", ""), body.get("line")),
+                         "words": lambda: VOICE.save_words(body.get("words"))}
+                if act not in calls:
+                    raise ValueError("неизвестное действие")
+                return calls[act]()
+            return self._guard(voice)
         if app is None:
             return self._send(409, {"error": "нужна настройка", "setup": True})
         if self.path == "/api/preview":
