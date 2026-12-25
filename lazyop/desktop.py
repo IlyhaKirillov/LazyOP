@@ -32,7 +32,7 @@ def main():
         UPDATER.after = {"state": "failed", "log": str(UPDATER.folder / "install.log")}
     UPDATER.watch()
     # private_mode=False и своя папка: чтобы черновик и выбранный проект сохранялись между запусками.
-    icon = STATIC / "img" / "app.ico"   # иконка в заголовке окна и на панели задач
+    icon = STATIC / "img" / ("app.ico" if sys.platform == "win32" else "app.png")   # иконка в заголовке окна и на панели задач
     webview.start(private_mode=False, storage_path=str(app_dir() / "lazyop_data"),
                   icon=str(icon) if icon.exists() else None)
     server.shutdown()

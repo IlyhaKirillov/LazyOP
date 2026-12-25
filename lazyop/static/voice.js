@@ -38,6 +38,7 @@ const VoiceInput = (() => {
   const post = (act, body = {}) => api("/api/voice/" + act, body);
   const MIC = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.75" y="1.5" width="4.5" height="8" rx="2.25"/><path d="M3.25 7.5a4.75 4.75 0 0 0 9.5 0M8 12.25v2.25M5.75 14.5h4.5"/></svg>`;
   const can = /Windows/.test(navigator.userAgent);
+  const linux = !can && /Linux|X11/.test(navigator.userAgent);   // voice.exe есть только для Windows
   let on = can && localStorage.getItem("lazyop.voice") !== "0";
   const paintOn = () => document.body.classList.toggle("novoice", !on);
   paintOn();
@@ -342,7 +343,7 @@ const VoiceInput = (() => {
   }
 
   // ---------- раздел ⚙ ----------
-  const settings = shq => !can ? "" : `<h4>Голосовой ввод${shq("voice")}</h4>` +
+  const settings = shq => !can ? (linux ? `<h4>Голосовой ввод</h4><div class="explain">В Linux-системах недоступен.</div>` : "") : `<h4>Голосовой ввод${shq("voice")}</h4>` +
     `<label class="set-row"><input type="checkbox" id="vcOn" ${on ? "checked" : ""}> микрофоны в поиске и у полей с названием и описанием</label><div id="vcAll">` +
     `<div id="vcPack"></div><div class="set-row"><b>Мои слова</b><button type="button" id="vcNew">+ слово</button></div>` +
     `<div id="vcWords"></div>` +

@@ -29,7 +29,9 @@ FROZEN = getattr(sys, "frozen", False)  # True внутри exe, собранн�
 
 
 def app_dir() -> Path:
-    """Папка, где лежат config.json и данные: рядом с exe или корень проекта."""
+    """Папка, где лежат config.json и данные: LAZYOP_HOME (Linux), рядом с exe или корень проекта."""
+    if os.environ.get("LAZYOP_HOME"):
+        return Path(os.environ["LAZYOP_HOME"])
     if FROZEN:
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent.parent

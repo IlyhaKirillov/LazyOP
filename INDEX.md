@@ -8,6 +8,9 @@
 | `README.md` | инструкция для пользователя, синтаксис ввода | актуален | 2026-12-20 |
 | `start.bat` | запуск в браузере без сборки (`py -m lazyop.server`) | v2 | 2026-12-20 |
 | `build.ps1` | сборка `dist\LazyOP.exe` (venv, тесты, PyInstaller); UTF-8 с BOM для PowerShell 5.1 | v1 | 2026-12-20 |
+| `run_linux.py` | точка входа в Linux: окно pywebview, без него браузер | 1.19.2 | 2026-12-25 |
+| `installer/linux/` | `install.sh`, `uninstall.sh`, `УСТАНОВКА.txt` (инструкция для новичков, `@VERSION@` подставляет сборка) | 1.19.2 | 2026-12-25 |
+| `tools/make_linux.py` | архив `dist\LazyOP-<версия>-linux.tar.gz`, вызывается из build.ps1 | 1.19.2 | 2026-12-25 |
 | `run_desktop.py` | точка входа для PyInstaller → `lazyop.desktop.main()` | v1 | 2026-12-20 |
 | `dist/LazyOP.exe` | собранная программа, ~13,2 МБ, с конструктором; генерируется build.ps1 | 1.7.0 | 2026-12-20 |
 | `dist/LazyOP-Setup-1.16.1.exe` | установщик для коллег (~15 МБ), генерируется build.ps1 через Inno Setup | 1.13.1 | 2026-12-22 |

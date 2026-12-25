@@ -34,6 +34,10 @@ Remove-Item -Recurse -Force build, LazyOP.spec -ErrorAction SilentlyContinue
 $exe = Get-Item dist\LazyOP.exe
 Write-Host ("Готово: {0} ({1:N1} МБ)" -f $exe.FullName, ($exe.Length / 1MB))
 
+# Архив для Linux: код программы и скрипт установки, Linux для сборки не нужен
+& $py tools\make_linux.py
+if ($LASTEXITCODE -ne 0) { throw "архив для Linux не собран" }
+
 # Установщик для коллег (нужен Inno Setup 6: https://jrsoftware.org/isinfo.php)
 $version = ([regex]::Match((Get-Content lazyop\__init__.py -Raw), 'APP_VERSION\s*=\s*"([^"]+)"')).Groups[1].Value
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",

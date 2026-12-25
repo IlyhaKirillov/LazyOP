@@ -42,7 +42,10 @@ def is_newer(latest, current=APP_VERSION):
 
 
 def pick_asset(release):
-    """Установщик из релиза: LazyOP-Setup-<версия>.exe по адресу этого репозитория, иначе None."""
+    """Установщик из релиза: LazyOP-Setup-<версия>.exe по адресу этого репозитория, иначе None.
+    В Linux тоже None: ставить .exe там нельзя, полоса даёт ссылку на страницу релиза с архивом."""
+    if sys.platform != "win32":
+        return None
     ver = (release.get("tag_name") or "").lstrip("v")
     want = f"LazyOP-Setup-{ver}.exe"
     for a in release.get("assets") or []:
