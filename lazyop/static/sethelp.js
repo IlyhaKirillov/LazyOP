@@ -63,6 +63,15 @@
   .an-pn0 { animation-name: shp-n0; } .an-pn1 { animation-name: shp-n1; } .an-pn2 { animation-name: shp-n2; } .an-pk1 { animation-name: shp-k1; }
   .an-pk2 { animation-name: shp-k2; } .an-pc1 { animation-name: shp-c1; } .an-pc2 { animation-name: shp-c2; }
 
+  /* Синхронизация: плитку подвинули на компьютере, ноутбук предложил и повторил */
+  .sh-dev { width: 136px; height: 108px; border: 1.5px solid var(--line); border-radius: 8px; padding: 6px 8px; overflow: hidden; }
+  .sh-dev .sh-m { position: absolute; width: 54px; }
+  .sh-ask { position: absolute; left: 8px; bottom: 6px; padding: 2px 7px; border-radius: 5px; background: var(--brt-orange); color: #1b1b1b; font-weight: 700; }
+  @keyframes shs-1 { 0%,12% { transform: translate(8px,28px); } 24%,94% { transform: translate(68px,66px); } 100% { transform: translate(8px,28px); } }
+  @keyframes shs-2 { 0%,62% { transform: translate(8px,28px); } 74%,94% { transform: translate(68px,66px); } 100% { transform: translate(8px,28px); } }
+  @keyframes shs-3 { 0%,32% { opacity: 0; } 38%,58% { opacity: 1; } 64%,100% { opacity: 0; } }
+  .an-sy1 { animation-name: shs-1; } .an-sy2 { animation-name: shs-2; } .an-sy3 { animation-name: shs-3; }
+
   /* Раскладка: одна и та же цепочка 1 → 2 → 3 тремя способами */
   @keyframes shl-1 { 0%,28% { transform: translate(34px,58px); } 36%,61% { transform: translate(168px,10px); } 69%,94% { transform: translate(168px,110px); } 100% { transform: translate(34px,58px); } }
   @keyframes shl-2 { 0%,28% { transform: translate(130px,58px); } 36%,94% { transform: translate(168px,60px); } 100% { transform: translate(130px,58px); } }
@@ -122,6 +131,15 @@
         <div class="sh-cap">1 — раньше, 3 — позже</div></div>`,
       text: "Куда идёт цепочка связанных задач внутри фазы. Действует там, где плитки ещё не двигали, и после кнопки «Сбросить расположение».",
       eff: "Меняются только места плиток у вас на экране. Сроки, связи и OpenProject не затрагиваются.",
+    },
+    sync: {
+      st: `<div class="sh-w" style="--D:9s">
+        <div class="sh-dev" ${at(10, 12)}><b>Компьютер</b><div class="sh-m an-sy1">1</div><div class="sh-m" ${at(70, 34)}>2</div></div>
+        <div class="sh-dev" ${at(172, 12)}><b>Ноутбук</b><div class="sh-m an-sy2">1</div><div class="sh-m" ${at(70, 34)}>2</div>
+          <span class="sh-ask an-sy3">Синхронизировать</span></div>
+        <div class="sh-cap">подвинули на одном — второе предложит то же</div></div>`,
+      text: "Расположение плиток каждого проекта хранится в вашей учётке OpenProject. Подвинули на одном устройстве — на другом появится полоса «Синхронизировать?». Согласитесь — плитки встанут так же, откажетесь — останутся как были.",
+      eff: "Нужен один аккаунт, API-ключи могут быть разными. Коллеги вашего расположения не видят, задачи и сроки не меняются. Тема, ширина панелей и масштаб у каждого устройства свои.",
     },
     ports: {
       st: `<div class="sh-w" style="--D:10s">

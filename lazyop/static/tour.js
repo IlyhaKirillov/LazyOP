@@ -480,7 +480,7 @@
         <div class="tr-key tr-anim k2" style="right:12px;top:228px">тяните пустое место — сдвиг</div>
         ${CUR}
       </div>`,
-      text: `<p>Плитку можно поставить <b>куда угодно</b> внутри фазы — фаза растянется, мешающие соседи уедут вниз. Расположение хранится только у вас и в OpenProject не пишется. «Сбросить расположение» выстроит задачи цепочками по связям и датам; стрелки сами обходят чужие плитки.</p>
+      text: `<p>Плитку можно поставить <b>куда угодно</b> внутри фазы — фаза растянется, мешающие соседи уедут вниз. Расположение хранится у вас, а на другом вашем устройстве LazyOP предложит его взять. «Сбросить расположение» выстроит задачи цепочками по связям и датам; стрелки сами обходят чужие плитки.</p>
         <p>Колесо — прокрутка (с <kbd>Shift</kbd> — вбок), <kbd>Ctrl</kbd>+колесо — масштаб, перетаскивание пустого места — сдвиг схемы. <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> — отменить / повторить.</p>`,
     },
     {
@@ -692,7 +692,7 @@
   // (у тех, кто обновился, уже есть сохранённые настройки — им покажется «Что нового»).
   function isNewUser() {
     if (localStorage.getItem(DONE)) return false;
-    return !Object.keys(localStorage).some(k => k.startsWith("lazyop.") && !k.startsWith("lazyop.cache.") && !k.startsWith("lazyop.sub.") && !["lazyop.theme", "lazyop.seenVersion", "lazyop.project", "lazyop.main"].includes(k));
+    return !Object.keys(localStorage).some(k => k.startsWith("lazyop.") && !k.startsWith("lazyop.cache.") && !k.startsWith("lazyop.sub.") && !k.startsWith("lazyop.sync") && !["lazyop.theme", "lazyop.seenVersion", "lazyop.project", "lazyop.main"].includes(k));
   }
 
   window.LazyOPtour = { open, isNewUser, steps: STEPS.length };

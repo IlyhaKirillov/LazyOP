@@ -255,6 +255,17 @@ class OpenProjectClient:
         els = (data or {}).get("_embedded", {}).get("elements", [])
         return els[0] if els else None
 
+    def my_page(self):
+        """Личная «Моя страница» владельца токена (None, если её ещё не открывали на сайте)."""
+        flt = [{"scope": {"operator": "=", "values": ["/my/page"]}}]
+        data = self._request("GET", "/api/v3/grids", {"filters": json.dumps(flt)})
+        els = (data or {}).get("_embedded", {}).get("elements", [])
+        return els[0] if els else None
+
+    def save_page_options(self, grid_id: int, options: dict):
+        """Служебное поле options страницы. Виджеты в запросе не передаём — сервер их не трогает."""
+        return self._request("PATCH", f"/api/v3/grids/{int(grid_id)}", body={"options": options})
+
     def memberships(self, project_id: int):
         flt = [{"project": {"operator": "=", "values": [str(project_id)]}}]
         return self._get_all("/api/v3/memberships", {"filters": json.dumps(flt)})

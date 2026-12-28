@@ -386,9 +386,9 @@
              background: var(--card); color: var(--text); border: 2px solid var(--brt-orange); border-radius: 10px; padding: 6px 10px; font-size: 13px; box-shadow: 0 6px 22px rgba(0,0,0,.35); }
   #pickBar button { flex: none; padding: 3px 10px; font-size: 12px; }
   /* % родителей разошёлся с вложенными (1.15.0) */
-  #rollBar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; border-left: 3px solid var(--brt-orange); border-bottom: 1px solid var(--line); background: var(--card); font-size: 13px; }
-  #rollBar[hidden] { display: none; }
-  #rollBar button { padding: 3px 10px; font-size: 12.5px; }
+  #rollBar, #syncBar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; border-left: 3px solid var(--brt-orange); border-bottom: 1px solid var(--line); background: var(--card); font-size: 13px; }
+  #rollBar[hidden], #syncBar[hidden] { display: none; }
+  #rollBar button, #syncBar button { padding: 3px 10px; font-size: 12.5px; }
   .roll-list { max-height: 45vh; overflow: auto; }
   .picking #wrap, .picking #wrap * { cursor: crosshair !important; }
   .picking #canvas .wp:hover, .picking #canvas .frame:has(> .frame-head:hover) { outline: 3px solid var(--brt-orange); }
@@ -698,12 +698,13 @@
   <button id="reload" title="Перечитать задачи с сервера">Обновить</button>
   <span class="zoom"><button id="undoBtn" class="hist" aria-label="Отменить" disabled>↶</button><button id="redoBtn" class="hist" aria-label="Повторить" disabled>↷</button></span>
   <label class="tgl-l closed-l" title="Показывать закрытые задачи: выполненные и отклонённые"><input type="checkbox" id="showClosed" aria-label="Показать закрытые"><span class="tgl"><span class="knob"><span class="wheel"><svg class="a" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.6"/><path d="M5.6 8.2l1.7 1.7 3.1-3.6"/><path d="M2.2 13.8L13.8 2.2"/></svg><svg class="b" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.6"/><path d="M5.6 8.2l1.7 1.7 3.1-3.6"/></svg></span></span></span> закрытые</label>
-  <button id="resetOrder" title="Вернуть автоматическую раскладку: цепочки по связям, порядок по датам (направление — в ⚙)">Сбросить расположение</button>
+  <button id="resetOrder" title="Вернуть автоматическую раскладку: цепочки по связям, порядок по датам (направление — в ⚙). Сначала LazyOP спросит">Сбросить расположение</button>
   <span class="grow"></span>
   <label class="tgl-l view-l"><input type="checkbox" id="viewMode" aria-label="Режим просмотра"><span class="tgl"><span class="knob"><span class="wheel"><svg class="a" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l.8-3.2 7-7a1.5 1.5 0 0 1 2.4 2.4l-7 7z"/><path d="M9.6 4l2.4 2.4"/></svg><svg class="b" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8S4 3.7 8 3.7 14.5 8 14.5 8 12 12.3 8 12.3 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg></span></span></span></label>
   <button id="gear" class="gear" title="Настройки, версия, инструкция">⚙</button>
 </div>
 
+<div id="syncBar" role="status" hidden></div>
 <div id="rollBar" role="status" hidden></div>
 <div class="work" id="work">
   <div id="side">
@@ -762,6 +763,7 @@
 <script src="/static/datepicker.js"></script>
 <script src="/static/tour.js"></script>
 <script src="/static/rollup.js"></script>
+<script src="/static/sync.js"></script>
 <script src="/static/draft.js"></script>
 <script src="/static/copy.js"></script>
 <script src="/static/relsel.js"></script>
@@ -808,7 +810,7 @@ const mapName = location.pathname === "/gantt" ? "диаграмме" : "схе�
 // ---------- общее ----------
 // Запросы, которые что-то меняют в OpenProject
 const WRITE_API = ["/api/set_project", "/api/set_dates", "/api/set_fields", "/api/set_people", "/api/set_parent", "/api/set_all", "/api/create_one",
-                   "/api/delete", "/api/copy", "/api/add_relation", "/api/delete_relation"];
+                   "/api/delete", "/api/copy", "/api/add_relation", "/api/delete_relation", "/api/layout_save"];
 async function api(path, body) {
   if (S.view && WRITE_API.includes(path)) throw new Error("включён режим просмотра, правки выключены");
   const opt = { headers: { "X-LazyOP": "1" } };
@@ -1026,7 +1028,7 @@ async function load(keepNotice) {
     if (projectSel.value === pid && !S.shown) showEmpty("Проект не загрузился. Нажмите «Обновить».");
     if (projectSel.value === pid) toast("Не удалось загрузить: " + e.message + (S.stale ? ". На экране — данные с прошлого раза." : ""), true, 8000);
   } finally {
-    if (mine === load.n) { busy.disabled = false; busy.textContent = "Обновить"; }
+    if (mine === load.n) { busy.disabled = false; busy.textContent = "Обновить"; Sync.paint(); Sync.check(); }
   }
 }
 // Показать данные проекта. again — это уточнение к уже показанным сохранённым данным
@@ -1114,10 +1116,11 @@ function visKids(id) { return sortKids(id, (S.children.get(id) || []).filter(c =
 function saveOrder(parent, ids) {
   S.order[parent] = ids;
   localStorage.setItem("lazyop.order." + projectSel.value, JSON.stringify(S.order));
+  Sync.touch();
 }
-// Ручное положение плиток: только в LazyOP на этом компьютере (в OpenProject схемы нет)
-function savePlace() { localStorage.setItem("lazyop.place." + projectSel.value, JSON.stringify(S.place)); }
-function saveSize() { localStorage.setItem("lazyop.size." + projectSel.value, JSON.stringify(S.size)); }
+// Ручное положение плиток: в LazyOP на этом компьютере и, если включено, в учётке OpenProject (sync.js)
+function savePlace() { localStorage.setItem("lazyop.place." + projectSel.value, JSON.stringify(S.place)); Sync.touch(); }
+function saveSize() { localStorage.setItem("lazyop.size." + projectSel.value, JSON.stringify(S.size)); Sync.touch(); }
 const ROOT_M = 24;   // отступ схемы от края холста
 function originOf(pk) { if (!pk) return [ROOT_M, ROOT_M]; const b = S.boxes.get(pk); return [b.ox, b.oy]; }
 // Вернуть порядок соседей и все ручные места к снимку (для Ctrl+Z при «поставить сюда»)
@@ -1821,7 +1824,7 @@ function sides(a, b) {
 // Ключ — пара задач, а не номер связи: при смене типа или Ctrl+Z номер связи меняется.
 // s / e — {side, f}: сторона плитки и доля её длины; m — [dx, dy] — сдвиг середины от прямой между концами.
 const edgeKey = r => r.src + "-" + r.dst;
-function saveEdges() { localStorage.setItem("lazyop.edges." + projectSel.value, JSON.stringify(S.edges || {})); }
+function saveEdges() { localStorage.setItem("lazyop.edges." + projectSel.value, JSON.stringify(S.edges || {})); Sync.touch(); }
 const NORMAL = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
 function sidePoint(B, side, f) {
   if (side === "top") return [B.x + B.w * f, B.y];
@@ -2029,12 +2032,12 @@ function crossPhase(r) {
 // Значок вместо стрелки — только когда задачи далеко: соседние фазы связаны обычной короткой стрелкой
 const PORT_GAP = 360;
 // Свой вид связи (1.13.1, просьба пользователя): lazyop.relview.<проект>, «меньший-больший номер» → "port" | "arrow".
-// Только на этом компьютере. Не задан — автоматически: ⚙, разные фазы, расстояние.
+// Синхронизируется вместе с расположением (sync.js). Не задан — автоматически: ⚙, разные фазы, расстояние.
 const relViewKey = r => Math.min(r.src, r.dst) + "-" + Math.max(r.src, r.dst);
 function setRelView(rels, val) {   // val: "port" | "arrow" | null (автоматически)
   const keys = rels.map(relViewKey), snap = () => new Map(keys.map(k => [k, S.relView[k]]));
   const key = "lazyop.relview." + projectSel.value;
-  const put = m => { for (const [k, v] of m) if (v) S.relView[k] = v; else delete S.relView[k]; localStorage.setItem(key, JSON.stringify(S.relView)); };
+  const put = m => { for (const [k, v] of m) if (v) S.relView[k] = v; else delete S.relView[k]; localStorage.setItem(key, JSON.stringify(S.relView)); Sync.touch(); };
   const before = snap(), after = new Map(keys.map(k => [k, val || undefined]));
   if (keys.every(k => before.get(k) === after.get(k))) return;
   RV_FROM = relViewState(rels);
@@ -2884,8 +2887,16 @@ function dragEnd() {
   if (it.draft) { S.place[d.id] = { pk: slot.pk, x: slot.x, y: slot.y }; savePlace(); render(); }
   else S.moveSlot = [...(S.moveSlot || []), ...slots];
 }
-$("#resetOrder").onclick = () => {
-  if (viewBlock()) return;
+$("#resetOrder").onclick = async () => {
+  if (viewBlock() || !S.shown) return;
+  const pid = projectSel.value;
+  if (![S.order, S.place, S.size, S.edges].some(x => Object.keys(x || {}).length)) return toast("Плитки и так стоят автоматически, сбрасывать нечего.");
+  const ok = await confirmDialog("Сбросить расположение?",
+    `<p>Все плитки этого проекта встанут автоматически, как при первом открытии. Пропадут:</p>` +
+    `<ul><li>места, куда вы поставили плитки, и порядок фаз;</li><li>размеры фаз, которые вы растянули;</li><li>форма стрелок связей, изменённая вручную.</li></ul>` +
+    `<p class="explain">Сами задачи, связи и сроки в OpenProject не изменятся. Передумаете — Ctrl+Z.` +
+    (Sync.on() ? " На других ваших устройствах LazyOP предложит взять новое расположение." : "") + `</p>`, "Да, сбросить", true, "Нет");
+  if (!ok || projectSel.value !== pid || S.view) return;
   const o = S.order, p = S.place, z = S.size, g = S.edges || {};
   S.order = {};
   S.place = {};
@@ -2895,6 +2906,7 @@ $("#resetOrder").onclick = () => {
   localStorage.removeItem("lazyop.place." + projectSel.value);
   localStorage.removeItem("lazyop.size." + projectSel.value);
   localStorage.removeItem("lazyop.edges." + projectSel.value);
+  Sync.touch();
   pushHistory({ local: true, label: "сброс расположения",
                 undoLocal: () => { S.order = o; S.place = p; S.size = z; S.edges = g; localStorage.setItem("lazyop.order." + projectSel.value, JSON.stringify(o)); savePlace(); saveSize(); saveEdges(); },
                 redoLocal: () => { S.order = {}; S.place = {}; S.size = {}; S.edges = {}; localStorage.removeItem("lazyop.order." + projectSel.value); savePlace(); saveSize(); saveEdges(); } });
@@ -3470,6 +3482,7 @@ async function openSettings(showHelp) {
     `<label class="set-row"><input type="radio" name="setDir" value="down" ${S.cfg.dir === "down" ? "checked" : ""}> сверху вниз (что раньше — выше)</label>` +
     `<label class="set-row"><input type="radio" name="setDir" value="up" ${S.cfg.dir === "up" ? "checked" : ""}> снизу вверх (что раньше — ниже)</label>` +
     `<div class="explain">Связанные задачи идут цепочкой: длинная ветка — прямо, ответвления — рядом. Разные цепочки не перемешиваются, задачи без связей — после них, по дате начала. Сами фазы всегда идут сверху вниз по дате; фаза, задачи которой зависят от другой фазы, встаёт сразу под ней.</div>` +
+    Sync.settings(shq) +
     `<h4>Связи между фазами${shq("ports")}</h4>` +
     `<label class="set-row"><input type="checkbox" id="setPorts" ${S.cfg.ports ? "checked" : ""}> показывать значками на плитках (↗ куда, ↙ откуда) вместо длинных стрелок; если задачи рядом — обычной стрелкой</label>` +
     `<div class="explain">Щелчок по значку покажет стрелку целиком и откроет окно связи; двойной щелчок — перейти к задаче на другом конце. Вид отдельной связи — порт или стрелка — переключается в её окне и важнее этой галочки. Связь с задачей другого проекта всегда показана значком с названием проекта: двойной щелчок открывает тот проект.</div>` +
@@ -3481,6 +3494,7 @@ async function openSettings(showHelp) {
   window.LazyOPsetHelp.bind(body);
   if (S.gantt) bindGanttSettings(body);
   VoiceInput.bindSettings(body);
+  Sync.bindSettings();
   const close = () => { VoiceInput.cancel(); bg.hidden = true; window.LazyOPsetHelp.hide(); document.removeEventListener("keydown", key, true); };
   const key = e => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
   bg.querySelectorAll("[data-close]").forEach(b => b.onclick = close);
@@ -4177,13 +4191,13 @@ function nestPopover(anchor, target) {
 }
 
 // ---------- удаление ----------
-function confirmDialog(title, html, okText, danger = true) {
+function confirmDialog(title, html, okText, danger = true, noText = "Отмена") {
   return new Promise(resolve => {
     const bg = document.createElement("div");
     bg.className = "modal-bg";
     bg.innerHTML = `<div class="modal" role="dialog"><div class="modal-head"><h2>${esc(title)}</h2><button class="close" data-x>×</button></div>` +
       `<div class="modal-body">${html}<div class="foot" style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">` +
-      `<button data-x>Отмена</button><button class="primary" data-ok${danger ? ' style="background:var(--err);border-color:var(--err)"' : ""}>${esc(okText)}</button></div></div></div>`;
+      `<button data-x>${esc(noText)}</button><button class="primary" data-ok${danger ? ' style="background:var(--err);border-color:var(--err)"' : ""}>${esc(okText)}</button></div></div></div>`;
     document.body.appendChild(bg);
     const done = v => { bg.remove(); document.removeEventListener("keydown", key, true); resolve(v); };
     const key = e => { if (e.key === "Escape") { e.stopPropagation(); done(false); } };
@@ -4650,7 +4664,7 @@ function relViewHtml(rels) {
     `<span class="rv-lbl${st === "arrow" ? " on" : ""}" data-rv="arrow">стрелка</span>` +
     (own ? `<span class="lnk" data-rv="auto" title="Вид снова выбирает LazyOP: далёкие связи между фазами — портами, остальные — стрелками">авто</span>` : "") + `</div>` +
     `<div class="explain">${st === "port" ? "Связь показана значками на плитках; стрелка видна, пока связь выделена." : st === "mixed" ? "Сейчас по-разному. Нажмите «порт» или «стрелка», чтобы сделать одинаково."
-      : "Связь показана стрелкой."} Меняется только вид в LazyOP на этом компьютере.</div>`;
+      : "Связь показана стрелкой."} Меняется только вид в LazyOP.</div>`;
 }
 function bindRelView(rels) {
   if (S.gantt) return;

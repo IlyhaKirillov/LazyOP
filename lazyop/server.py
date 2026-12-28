@@ -19,7 +19,7 @@ from .board import (IMAGE_TYPES, build_board, normalize_overview, copy_body, new
                     split_meetings)
 from .op_client import OpenProjectClient, OpenProjectError
 from .parser import parse
-from . import APP_VERSION
+from . import APP_VERSION, layout
 from .updates import Updater, changes_since
 from .voice import Voice, VoiceError
 
@@ -605,6 +605,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._guard(lambda: app.meetings(int(q["project"])))
         if url.path == "/api/overview":
             return self._guard(lambda: app.overview(int(q["project"])))
+        if url.path == "/api/layout":   # расположение плиток из учётки (layout.py)
+            return self._guard(lambda: layout.load(app.client, int(q["project"])))
         if url.path == "/api/person":
             return self._guard(lambda: app.person(q.get("kind", "users"), int(q["id"]), int(q["project"])))
         if url.path == "/api/meeting_attachments":
@@ -710,6 +712,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._guard(set_all)
         if self.path == "/api/set_project":
             return self._guard(lambda: app.set_project(self._json_body()))
+        if self.path == "/api/layout_save":
+            def layout_save():
+                body = self._json_body()
+                return layout.save(app.client, int(body["project"]), body.get("data"), body.get("base"))
+            return self._guard(layout_save)
         if self.path == "/api/copy":
             def copy():
                 body = self._json_body()
@@ -720,16 +727,22 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
 
+class LocalServer(ThreadingHTTPServer):
+    # Страница разом просит около 30 файлов, а очередь по умолчанию — 5: лишним Windows отказывала,
+    # и окно открывалось без оформления (поймано 2026-12-28)
+    request_queue_size = 128
+
+
 def start_server():
     """Создаёт сервер (ещё не запущенный). Возвращает (server, url, cfg или None)."""
     cfg = load_config()
     Handler.app = App(cfg) if cfg else None
     port = int((cfg or {}).get("port", DEFAULT_PORT))
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        server = LocalServer(("127.0.0.1", port), Handler)
     except OSError:
         # Порт занят (например, LazyOP уже запущен): берём любой свободный.
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server = LocalServer(("127.0.0.1", 0), Handler)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     return server, url, cfg
 
