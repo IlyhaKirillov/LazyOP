@@ -10,6 +10,7 @@ import threading
 
 import webview
 
+from . import winstate
 from .server import STATIC, UPDATER, app_dir, start_server
 
 
@@ -19,7 +20,10 @@ def main():
 
     # Ссылки на задачи (target=_blank) открываем в обычном браузере.
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-    window = webview.create_window("LazyOP", url, width=1180, height=800, min_size=(720, 520))
+    # Размер, место и разворот — как при прошлом закрытии (1.19.4, просьба пользователя)
+    saved = app_dir() / "lazyop_data" / "window.json"
+    window = webview.create_window("LazyOP", url, min_size=winstate.MIN, **winstate.start_args(saved))
+    winstate.Keeper(saved, window)
     # Обновление одной кнопкой: LazyOP закрывает себя сам, дальше работает установщик и открывает новую версию
     # с ключом --updated (или прежнюю с --update-failed).
     def close():

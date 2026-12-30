@@ -168,6 +168,10 @@
   .xport.dim { opacity: .45; }
   /* Порты — стопкой в правом верхнем углу; текст плитки остаётся слева от них (fitPorts), плитка шире */
   .xcol { position: absolute; top: 6px; right: 9px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  /* Портов больше, чем помещается рядом с текстом, — строками под ним (1.19.4, выбор пользователя), иначе сбоку от стопки пусто */
+  .xcol.below { position: static; flex-flow: row wrap; align-items: center; gap: 4px 5px; margin-top: 6px; padding-top: 7px; border-top: 1px solid var(--line); }
+  .xcol.below .xport.in { max-width: min(100%, 200px); }
+  .frame > .xcol.below { margin: 0 12px; }
   /* Переключатель «порт ↔ стрелка» в окне связи — как переключатель темы */
   .rv-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; flex-wrap: wrap; }
   .rv-row .rv-lbl { cursor: pointer; color: var(--muted); user-select: none; }
@@ -1157,6 +1161,7 @@ function measureHeights() {
   S.widths = new Map();
   S.portRows = new Map();
   S.headPorts = new Map();   // порты рамок (фаза или задача с подзадачами): по ним считается высота заголовка
+  S.headBelow = new Map();   // у каких рамок порты стоят строками под заголовком
   const leaf = new Set(leaves), ports = new Map();
   for (const r of S.rels.filter(usePort)) {
     for (const [me, other, arrow] of [[r.src, r.dst, "↗"], [r.dst, r.src, "↙"]]) {
@@ -1202,13 +1207,23 @@ function measureHeights() {
       col.className = "xcol";
       col.innerHTML = x.col;
       c.appendChild(col);
+      const below = portsBelow(col, x.base);
       const need = Math.max(x.base, col.offsetTop + col.offsetHeight + 8);
-      for (; ; w += GRID) {
+      if (below) {
+        // Под текстом: плитка раздаётся вширь, пока портов больше PORT_ROWS строк
+        rows = { n: col.children.length, k: 0, below };
+        for (; ; w += GRID) {
+          c.style.width = w + "px";
+          fitPorts(c, rows);
+          const lines = new Set([...col.children].map(p => p.offsetTop)).size;
+          if (topExtra(c) <= 0 && (lines <= PORT_ROWS || w >= CW + 168)) break;
+        }
+      } else for (; ; w += GRID) {
         c.style.width = w + "px";
         rows = fitPorts(c);
         if (w >= CW + 300 || (c.offsetHeight <= need && topExtra(c) <= 0 && x.lines().every((v, k) => v <= x.was[k]) && ![...c.querySelectorAll(".wper")].some(p => p.scrollWidth > p.clientWidth))) break;
       }
-      h = Math.max(c.offsetHeight, col.offsetTop + col.offsetHeight + 8);   // шире — имена могли встать в ряд, плитка ниже
+      h = below ? c.offsetHeight : Math.max(c.offsetHeight, col.offsetTop + col.offsetHeight + 8);   // шире — имена могли встать в ряд, плитка ниже
     }
     use(x.id, remember(x.key, { w, h: Math.max(70, h), rows }));
   }
@@ -1690,9 +1705,15 @@ function headHtml(it) {
     (S.cfg[isPhaseType(it) ? "headPplPhase" : "headPplTask"] ? pplHtml(it) : "") +
     (S.cfg.pct && S.cfg[isPhaseType(it) ? "headPctPhase" : "headPctTask"] && !it.draft ? pctRow(pctShown(it)) : "") + `</div>`;
 }
-// Порты рамки — стопкой в её правом верхнем углу; заголовок не заходит под них. Возвращает нужную высоту шапки
-function fitHead(f) {
+// Порты рамки — стопкой в её правом верхнем углу; заголовок не заходит под них. Не помещаются — строками под заголовком.
+// below — готовый ответ из замера (S.headBelow). Возвращает нужную высоту шапки
+function fitHead(f, below) {
   const head = f.querySelector(".frame-head"), col = f.querySelector(".xcol");
+  if (col) {
+    if (below === undefined) { head.style.paddingRight = ""; col.classList.remove("below"); below = portsBelow(col, head.offsetHeight); }
+    col.classList.toggle("below", below);
+    if (below) { head.style.paddingRight = ""; return head.offsetHeight + col.offsetHeight + 4; }
+  }
   head.style.paddingRight = col ? col.offsetWidth + 19 + "px" : "";
   return Math.max(head.offsetHeight, col ? 6 + col.offsetHeight + 2 : 0);
 }
@@ -1700,7 +1721,7 @@ function fitHead(f) {
 function headHeight(it, w) {
   const html = headHtml(it), ports = S.headPorts?.get(it.id);
   const key = "h" + w + "|" + sizeKey(html + "|" + (ports || []).join("")), known = MEAS.get(key);
-  if (known) return known;
+  if (known) { S.headBelow.set(it.id, known.below); return known.h; }
   const m = $("#measure");
   const d = document.createElement("div");
   d.className = "frame";
@@ -1708,9 +1729,10 @@ function headHeight(it, w) {
   d.innerHTML = html;
   m.appendChild(d);
   if (ports) d.insertAdjacentHTML("beforeend", `<div class="xcol">${ports.join("")}</div>`);
-  const h = fitHead(d);
+  const h = fitHead(d) + 6, below = !!d.querySelector(".xcol.below");
   d.remove();
-  return remember(key, h + 6);
+  S.headBelow.set(it.id, below);
+  return remember(key, { h, below }).h;
 }
 
 const LDOT = '<span class="ldot" title="Потяните к другой задаче или фазе, чтобы провести стрелку (связь)"></span>';
@@ -2074,12 +2096,17 @@ function putPort(card, el) {
   if (!col) { col = document.createElement("div"); col.className = "xcol"; card.appendChild(col); }
   col.appendChild(el);
 }
+// Стопка заметно (больше чем на один порт) выше текста — порты уходят под него
+const PORT_ROWS = 4;
+const portsBelow = (col, textH) => col.offsetTop + col.offsetHeight + 8 > textH + 20;
 // Строки плитки, которые стоят рядом со стопкой, не заходят под неё; ниже стопки — во всю ширину
 // known — готовый ответ из замера (S.portRows): во время анимации ширина плитки ещё не итоговая
 function fitPorts(card, known) {
   const col = card.querySelector(".xcol"), rows = [...card.children].filter(x => x !== col && getComputedStyle(x).position !== "absolute");
   for (const x of rows) x.style.marginRight = "";
   if (!col) return;
+  col.classList.toggle("below", !!known?.below);
+  if (known?.below) return { n: col.children.length, k: 0, below: true };
   const bottom = col.offsetTop + col.offsetHeight, gap = col.offsetWidth + 8, n = col.children.length;
   const use = known && known.n === n ? known : null;
   let k = 0;
@@ -2131,16 +2158,17 @@ function renderXPorts() {
       for (const p of list) putPort(card, portEl(p));
       card._ports = key;
       card._fit = null;
-      if (frame) fitHead(card);
+      if (frame) fitHead(card, card._below = !!S.headBelow.get(id));
       else if (had || list.length) fitPorts(card, S.portRows.get(id));
     } else if (list.length) {
+      if (frame && card._below !== !!S.headBelow.get(id)) fitHead(card, card._below = !!S.headBelow.get(id));   // рамка стала шире или уже
       [...card.querySelectorAll(".xport")].forEach((el, k) => { if (el.className !== list[k].cls) el.className = list[k].cls; });
     }
     // ширину плитки считали до раскладки: если вид связи после неё сменился и порты не поместились — ещё одна перерисовка
     if (frame) { if (list.length !== (S.headPorts.get(id)?.length || 0)) widen = true; continue; }
     if (!list.length) continue;
     const b = fin.get(id), rows = S.portRows.get(id);
-    const fit = b && b.w + "x" + b.h + "|" + (rows ? rows.n + "," + rows.k : "");
+    const fit = b && b.w + "x" + b.h + "|" + (rows ? rows.n + "," + rows.k + (rows.below ? "b" : "") : "");
     if (!b || card._fit?.key === fit) { if (card._fit?.bad) widen = true; continue; }
     fitPorts(card, rows);
     // пока плитка едет к новому размеру, проверять рано

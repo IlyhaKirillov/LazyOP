@@ -55,7 +55,7 @@ Source: "{#Dist}\{#App}.exe"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{group}\{#App}"; Filename: "{app}\{#App}.exe"
 Name: "{group}\Удалить {#App}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#App}"; Filename: "{app}\{#App}.exe"; Tasks: desktopicon
+Name: "{autodesktop}\{#App}"; Filename: "{app}\{#App}.exe"; Tasks: desktopicon; Check: NeedDesktopIcon
 
 [Run]
 ; Обновление из самой программы (1.19.0): открыть новую версию без вопросов. Обычная установка — с галочкой
@@ -88,6 +88,25 @@ begin
   Ready := ExpandConstant('{param:UPDATEREADY|}');
   if IsUpdate() and (Ready <> '') then SaveStringToFile(Ready, 'ok', False);
   Result := True;
+end;
+
+// Ярлык на рабочем столе уже ведёт на эту программу — не трогаем (1.19.4, просьба пользователя). Иначе установщик
+// удаляет его и создаёт заново, и Windows ставит «новый» ярлык на первое свободное место слева.
+function NeedDesktopIcon(): Boolean;
+var
+  Link: String;
+  Shell, Shortcut: Variant;
+begin
+  Result := True;
+  Link := ExpandConstant('{autodesktop}\{#App}.lnk');
+  if not FileExists(Link) then Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Shortcut := Shell.CreateShortcut(Link);
+    Result := CompareText(Shortcut.TargetPath, ExpandConstant('{app}\{#App}.exe')) <> 0;
+  except
+    Result := True;
+  end;
 end;
 
 // Свободен ли exe: запущенный файл Windows на запись не открывает

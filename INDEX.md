@@ -42,6 +42,7 @@
 | `lazyop/board.py` | данные конструктора: задачи и связи в простом виде, тело копии и новой задачи (без сети); совещания: normalize_meeting, normalize_attachment, split_meetings, IMAGE_TYPES | v2, покрыт тестами | 2026-12-20 |
 | `lazyop/server.py` | локальный HTTP-сервер, маршруты /api/*, режим настройки без токена, /avatar/ID, /api/options, /api/set_fields, /api/create_one, /api/set_parent, /api/delete, /api/meetings, /api/meeting_attachments, /attachment/ID (только png/jpeg/gif/webp); главная — конструктор | v7 | 2026-12-20 |
 | `lazyop/desktop.py` | окно pywebview + сервер в фоновом потоке (для exe) | v1 | 2026-12-20 |
+| `lazyop/winstate.py` | размер, место и разворот окна между запусками (`lazyop_data/window.json`) | v1 | 2026-12-30 |
 | `lazyop/voice.py` | голосовой ввод: установка пакета с моделью, помощник voice.exe, лента событий, «Мои слова» | v1 | 2026-12-25 |
 | `lazyop/voice_text.py` | текст после распознавания: знаки словами, словарь сокращений, свои слова (в том числе с ошибкой в букву) | v1 | 2026-12-25 |
 | `lazyop/static/voice.js` | микрофоны у полей и в поиске, окно загрузки, раздел ⚙, обучение слову | v1 | 2026-12-25 |
